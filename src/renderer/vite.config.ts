@@ -1,5 +1,6 @@
 /// <reference types="vite/client" />
 
+import opencorPlotPackageJson from '@opencor/plot/package.json' with { type: 'json' };
 import * as primeVueAutoImportResolver from '@primevue/auto-import-resolver';
 import tailwindcssPlugin from '@tailwindcss/vite';
 import vuePlugin from '@vitejs/plugin-vue';
@@ -21,10 +22,13 @@ import {
   shadowCssPlugin,
   shadowStyleNodeTransform
 } from './scripts/shadow.css.plugin.ts';
+import { serviceWorkerPlugin } from './scripts/sw.plugin.ts';
 
 await downloadLibopencorJsIfNeeded(
   path.join(import.meta.dirname, 'public', 'libopencor', 'downloads', 'wasm', libopencorVersion)
 );
+
+const cellDLRuntimePath = await buildCellDLRuntime(path.join(import.meta.dirname, 'public'));
 
 export default vite.defineConfig({
   base: './',
@@ -49,12 +53,15 @@ export default vite.defineConfig({
   },
   define: {
     __CELLDL_RUNTIME_BUNDLED__: JSON.stringify(false),
-    __CELLDL_RUNTIME_PATH__: JSON.stringify(await buildCellDLRuntime(path.join(import.meta.dirname, 'public'))),
+    __CELLDL_RUNTIME_PATH__: JSON.stringify(cellDLRuntimePath),
     __LIBOPENCOR_VERSION__: JSON.stringify(libopencorVersion),
-    __OPENCOR_VERSION__: JSON.stringify(opencorVersion)
+    __OPENCOR_PLOT_VERSION__: JSON.stringify(opencorPlotPackageJson.version),
+    __OPENCOR_VERSION__: JSON.stringify(opencorVersion),
+    __UPLOT_VERSION__: JSON.stringify(opencorPlotPackageJson.dependencies.uplot)
   },
   plugins: [
-    // Note: this must be in sync with electron.vite.config.ts.
+    // Note: this must be in sync with electron.vite.config.ts, except for our service worker plugin (OpenCOR doesn't
+    //       need a service worker).
 
     tailwindcssPlugin(),
     stripPrimeIconsFontFacePlugin(),
@@ -80,6 +87,19 @@ export default vite.defineConfig({
     vitePlugin({
       resolvers: [primeVueAutoImportResolver.PrimeVueResolver()]
     }),
+    // Note: the versioned external files that our service worker caches at runtime are libOpenCOR's glue and WASM, our
+    //       CellDL runtime, and our external dependencies from jsDelivr (see src/common/initialisation.ts). Most of the
+    //       latter are covered by OpenCOR Plot's version, while the others (e.g., JSZip and Math.js) rarely change, in
+    //       which case their old copy only lingers until one of the versions below changes.
+
+    serviceWorkerPlugin(
+      [
+        libopencorVersion,
+        cellDLRuntimePath,
+        opencorPlotPackageJson.version,
+        opencorPlotPackageJson.dependencies.uplot
+      ].join('|')
+    ),
     ...(process.env.STATS === 'true'
       ? [
           visualizerPlugin({

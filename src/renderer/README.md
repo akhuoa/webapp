@@ -192,7 +192,7 @@ Each instance of OpenCOR has its own theme, so different instances can use diffe
 
   OpenCOR always exposes the following method:
 
-  - `changelog()`: returns the changes for all the versions of OpenCOR up to the current one, as an array of `{ version: string; changes: { type: 'added' | 'removed' | 'improved' | 'fixed'; description: string }[] }` objects (see `IOpenCORChangelogEntry`), from the newest version to the oldest one.
+  - `changelog()`: returns the changes for all the versions of OpenCOR up to the current one, as an array of `{ version: string; changes: { type: 'added' | 'removed' | 'improved' | 'fixed'; description: string }[] }` objects (see `OpenCORChangelogEntry`), from the newest version to the oldest one.
 
   OpenCOR also always exposes the following methods, which only have an effect when an `omex` prop is provided:
 
@@ -214,5 +214,3 @@ This means that:
 - OpenCOR's styles are injected into its shadow root, so there is no need to import `@opencor/opencor/style.css` anymore (it is now an empty file, which is only kept for backward compatibility);
 - OpenCOR's internals cannot be restyled from your application; and
 - OpenCOR's only styles in your application's document are a `@font-face` rule for [PrimeIcons](https://primevue.org/icons/) (since `@font-face` rules don't apply within a shadow root in all browsers) and a rule that never matches anything, but which PrimeVue needs to position its overlays.
-
-[![Ask DeepWiki](https://deepwiki.com/badge.svg)](https://deepwiki.com/opencor/webapp)

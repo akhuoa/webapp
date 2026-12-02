@@ -2,13 +2,66 @@
 <html lang="en">
   <head>
     <meta charset="UTF-8" />
-    <meta name="viewport" content="width=device-width" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <!--
+    Note: our loading message follows the system theme (see prefers-color-scheme below), as do the native parts of the
+          page (e.g., its scrollbars) until OpenCOR has been loaded, after which they follow OpenCOR's theme (see
+          color-scheme in src/assets/app.css).
+    -->
+    <meta name="color-scheme" content="light dark" />
     <title>OpenCOR</title>
+    <!--
+    Note: our manifest and icons make OpenCOR's Web app installable (together with our service worker, see src/sw.ts).
+          Our theme colour follows the system theme, as does our loading message (see below).
+    -->
+    <link rel="manifest" href="./manifest.webmanifest" />
+    <link rel="apple-touch-icon" href="./icons/apple-touch-icon.png" />
+    <meta name="theme-color" media="(prefers-color-scheme: light)" content="#ffffff" />
+    <meta name="theme-color" media="(prefers-color-scheme: dark)" content="#18181b" />
+    <!--
+    Note: when OpenCOR's Web app is installed on iOS, we draw behind the status bar and keep our contents within the
+          safe area, as well as out of the band that iOS blurs below the status bar (see #app below).
+    -->
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
     <!-- https://developer.mozilla.org/en-US/docs/Web/HTTP/CSP -->
     <meta
       http-equiv="Content-Security-Policy"
-      content="default-src 'self'; connect-src * data:; script-src 'unsafe-eval'; script-src-elem 'self' https://apis.google.com https://cdn.jsdelivr.net https://fastly.jsdelivr.net https://gcore.jsdelivr.net https://cors-proxy.opencor.workers.dev; worker-src 'self' blob:; font-src 'self' data:; style-src 'self' 'unsafe-inline'; frame-src 'self' https://opencorapp.firebaseapp.com; img-src 'self' blob: data:" />
-    <style scoped>
+      content="default-src 'self'; connect-src * data:; script-src 'unsafe-eval'; script-src-elem 'self' blob: https://apis.google.com https://cdn.jsdelivr.net https://fastly.jsdelivr.net https://gcore.jsdelivr.net https://cors-proxy.opencor.workers.dev; worker-src 'self' blob:; font-src 'self' data:; style-src 'self' 'unsafe-inline'; frame-src 'self' https://opencorapp.firebaseapp.com; img-src 'self' blob: data:" />
+    <style>
+    /**
+     * Keep our contents within the safe area, i.e. away from the status bar, notch, and home indicator of a mobile
+     * device (env() returns 0 everywhere else), see viewport-fit=cover above.
+     */
+    #app {
+      box-sizing: border-box;
+      height: 100vh;
+      /* biome-ignore lint/suspicious/noDuplicateProperties: 100vh is our fallback for browsers without 100dvh. */
+      height: 100dvh;
+      padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);
+    }
+    /**
+     * When OpenCOR's Web app is installed on iOS, our main menu goes under the status bar (see
+     * src/components/MainMenu.vue) while, without it (e.g., while OpenCOR is being initialised), we keep our contents
+     * out of the band that iOS blurs (see below).
+     * Note #1: iOS 26+ blurs a band that starts under the status bar and goes some way past the safe area of an
+     *          installed Web app, hence we keep our contents (incl. our main menu's items) 32px below the safe area,
+     *          the smallest offset that seems to work.
+     * Note #2: we let #app go under the home indicator, as a native app would. iOS may, however, lay it out as if the
+     *          screen was shorter by the height of the status bar, which src/common/iosInstalledApp.ts then corrects.
+     *          (#app must not be position: fixed since iOS would then not draw what is past that shorter screen.)
+     * Note #3: this only applies when OpenCOR's Web app runs as an installed app on iOS, i.e. not in a browser tab,
+     *          not in OpenCOR, and not as an installed app on another platform (see the "opencor-ios-installed-app"
+     *          class in src/common/iosInstalledApp.ts).
+     */
+    :root.opencor-ios-installed-app #app {
+      padding-top: calc(env(safe-area-inset-top) + 32px);
+      padding-bottom: 0;
+    }
+    /* Note: OpenCOR's main menu is in OpenCOR's shadow root, so OpenCOR lets us know that it shows it through the
+             data-opencor-main-menu attribute of its element. */
+    :root.opencor-ios-installed-app #app:has([data-opencor-main-menu]) {
+      padding-top: 0;
+    }
     body {
       background-color: #ffffff; /* Light version of --p-content-background. */
       color: #334155; /* Light version of --p-content-color. */
@@ -126,7 +179,7 @@
     </style>
   </head>
   <body>
-    <div id="app" style="height: 100vh; height: 100dvh;">
+    <div id="app">
       <div class="loading">
         <div class="loading-header">
           <span class="loading-spinner"></span>

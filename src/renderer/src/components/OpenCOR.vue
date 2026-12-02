@@ -13,46 +13,46 @@
 import * as vue from 'vue';
 
 import type {
-  IOpenCOREmits,
-  IOpenCORExpose,
-  IOpenCORExternalDataEvent,
-  IOpenCORFileEvent,
-  IOpenCORProps,
-  IOpenCORSimulationDataEvent
+  OpenCOREmits,
+  OpenCORExpose,
+  OpenCORExternalDataEvent,
+  OpenCORFileEvent,
+  OpenCORProps,
+  OpenCORSimulationDataEvent
 } from '../../index';
 
 import * as changelog from '../common/changelog';
-import { ensureOpenCORElement, type IOpenCORElement, OPENCOR_ELEMENT_TAG } from '../element';
+import { ensureOpenCORElement, OPENCOR_ELEMENT_TAG, type OpenCORElement } from '../element';
 
 // Our OpenCOR component, which is a wrapper around our custom element (see element.ts).
 // Note #1: we pass our props as DOM properties since they may not be strings (e.g., a COMBINE archive as a Uint8Array).
 // Note #2: our custom element emits its events as custom events, the detail of which is the array of arguments that
 //          were emitted, so we re-emit them as Vue events, i.e. as if our OpenCOR component had emitted them itself.
 
-defineProps<IOpenCORProps>();
+defineProps<OpenCORProps>();
 
-const emit = defineEmits<IOpenCOREmits>();
+const emit = defineEmits<OpenCOREmits>();
 
 ensureOpenCORElement();
 
-const elementRef = vue.ref<IOpenCORElement | null>(null);
+const elementRef = vue.ref<OpenCORElement | null>(null);
 
-const onExternalData = (event: CustomEvent<[IOpenCORExternalDataEvent]>): void => {
+const onExternalData = (event: CustomEvent<[OpenCORExternalDataEvent]>): void => {
   emit('externalData', event.detail[0]);
 };
 
-const onFile = (event: CustomEvent<[IOpenCORFileEvent]>): void => {
+const onFile = (event: CustomEvent<[OpenCORFileEvent]>): void => {
   emit('file', event.detail[0]);
 };
 
-const onSimulationData = (event: CustomEvent<[IOpenCORSimulationDataEvent]>): void => {
+const onSimulationData = (event: CustomEvent<[OpenCORSimulationDataEvent]>): void => {
   emit('simulationData', event.detail[0]);
 };
 
 // Exposed methods, which we forward to our custom element (except for our changelog, which doesn't depend on our
 // custom element, so it is available even before our custom element is mounted).
 
-defineExpose<IOpenCORExpose>({
+defineExpose<OpenCORExpose>({
   changelog: changelog.changelog,
   addExternalData: (csv: string, voiExpression: string | undefined, modelParameters: string[]): void => {
     elementRef.value?.addExternalData(csv, voiExpression, modelParameters);

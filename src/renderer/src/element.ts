@@ -5,7 +5,7 @@ import * as vue from 'vue';
 
 import { css as primeVueCss, styles as primeVueStyles } from 'virtual:opencor-primevue-css';
 
-import type { IOpenCORExpose } from '../index';
+import type { OpenCORExpose } from '../index';
 
 import './assets/primeicons-assets';
 import OpenCORCore from './components/OpenCORCore.vue';
@@ -19,7 +19,7 @@ import OpenCORCore from './components/OpenCORCore.vue';
 
 export const OPENCOR_ELEMENT_TAG = 'opencor-app';
 
-export interface IOpenCORElement extends HTMLElement, IOpenCORExpose {}
+export interface OpenCORElement extends HTMLElement, OpenCORExpose {}
 
 // Tell PrimeVue not to inject its styles into the host document's head.
 // Note #1: PrimeVue's styles are generated at build time and injected into our shadow root (see
@@ -68,7 +68,7 @@ if (import.meta.env.DEV) {
   }).observe(document.head, { childList: true });
 }
 
-const OpenCORElement = vue.defineCustomElement(OpenCORCore, {
+const OpenCORCustomElement = vue.defineCustomElement(OpenCORCore, {
   shadowRoot: true,
   configureApp: (app: vue.App) => {
     app.use(primeVueConfig as unknown as vue.Plugin, {
@@ -81,6 +81,6 @@ const OpenCORElement = vue.defineCustomElement(OpenCORCore, {
 
 export const ensureOpenCORElement = (): void => {
   if (!customElements.get(OPENCOR_ELEMENT_TAG)) {
-    customElements.define(OPENCOR_ELEMENT_TAG, OpenCORElement);
+    customElements.define(OPENCOR_ELEMENT_TAG, OpenCORCustomElement);
   }
 };

@@ -1,9 +1,10 @@
-import * as crypto from 'node:crypto';
 import * as fs from 'node:fs';
 import { createRequire } from 'node:module';
 import * as os from 'node:os';
 import * as path from 'node:path';
 import * as vite from 'vite';
+
+import { sha256, shortSha256 } from './hash.ts';
 
 // Build our CellDL runtime (see vite.celldl.config.ts) and copy it to celldl/<hash>/ in the given public folder, where
 // <hash> is a hash of what our CellDL runtime is built from. Return the path of our CellDL runtime relative to that
@@ -27,10 +28,6 @@ const CONFIG_FILES = [
   path.join(import.meta.dirname, 'celldl.runtime.ts'),
   path.join(import.meta.dirname, 'primeicons.plugin.ts')
 ];
-
-const sha256 = (data: string | Uint8Array): string => {
-  return crypto.createHash('sha256').update(data).digest('hex');
-};
 
 export const buildCellDLRuntime = async (publicDir: string): Promise<string> => {
   const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'opencor-celldl-runtime-'));
@@ -78,8 +75,8 @@ export const buildCellDLRuntime = async (publicDir: string): Promise<string> => 
     // Compute the hash of what our CellDL runtime is built from.
     // Note #1: we hash the contents of our modules rather than their path, which depends on where they are installed. A
     //          virtual module (e.g., our shared Vue module), however, has no contents, so we hash its ID instead.
-    // Note #2: our configuration files may have Windows line endings (depending on how our repository was checked
-    //          out), so we normalise them.
+    // Note #2: our configuration files may have Windows line endings (depending on how our repository was checked out),
+    //          so we normalise them.
 
     const require = createRequire(import.meta.url);
     const digests: string[] = [
@@ -107,7 +104,7 @@ export const buildCellDLRuntime = async (publicDir: string): Promise<string> => 
       }
     }
 
-    const runtimePath = `celldl/${sha256(digests.sort().join('\n')).slice(0, 16)}`;
+    const runtimePath = `celldl/${shortSha256(digests.sort().join('\n'))}`;
 
     // Remove any other copy of our CellDL runtime, so that it doesn't end up being shipped (our public folder gets
     // copied as is when building), and copy our CellDL runtime to our public folder, if needed.

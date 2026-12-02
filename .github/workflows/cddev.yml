@@ -9,7 +9,7 @@ jobs:
   web_app:
     if: ${{ github.repository == 'opencor/webapp' }}
     name: Web app
-    runs-on: ubuntu-22.04
+    runs-on: ubuntu-26.04
     concurrency:
       group: web-app-deployment-appdev
       cancel-in-progress: false
@@ -23,7 +23,7 @@ jobs:
       - name: Install bun
         uses: oven-sh/setup-bun@v2
       - name: OpenCOR dependencies
-        run: bun install
+        run: bun install --frozen-lockfile
       - name: Build OpenCOR's Web app
         env:
           VITE_FIREBASE_API_KEY: ${{ secrets.VITE_FIREBASE_API_KEY }}
@@ -50,12 +50,13 @@ jobs:
           #          the live index.html. So, a browser could get a partially uploaded asset and, since our hashed
           #          assets are cached for good (see public/.htaccess), keep using it. So, we ask lftp to upload each
           #          file to a temporary file (named .in.<file name>), which it then renames to its final name.
-          ftp-mirror-options: --exclude-glob=index.html --exclude-glob=assets/version.json
-          ftp-post-sync-commands: put -O /home/www/opencor.ws/appdev ./src/renderer/dist/index.html; put -O /home/www/opencor.ws/appdev/assets ./src/renderer/dist/assets/version.json
+          ftp-mirror-options: --exclude-glob=index.html --exclude-glob=sw.js --exclude-glob=assets/version.json
+          ftp-post-sync-commands: put -O /home/www/opencor.ws/appdev ./src/renderer/dist/index.html; put -O /home/www/opencor.ws/appdev ./src/renderer/dist/sw.js; put -O /home/www/opencor.ws/appdev/assets ./src/renderer/dist/assets/version.json
           # Note: our assets have a hash in their file names, so we upload index.html (which references them) once they
           #       have all been uploaded, so that it never references assets that are not available yet. Then, we upload
-          #       version.json last so that OpenCOR's Web app only reports a new version once all the other files have
-          #       been uploaded.
+          #       sw.js, which precaches index.html and our assets (see src/renderer/src/sw.ts), so that it never
+          #       precaches files that are not available yet. Finally, we upload version.json last so that OpenCOR's Web
+          #       app only reports a new version once all the other files have been uploaded.
       - name: Prune old assets from https://opencor.ws/appdev/
         env:
           REMOTE_HOST: ${{ secrets.REMOTE_HOST }}

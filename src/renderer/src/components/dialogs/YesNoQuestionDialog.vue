@@ -1,39 +1,36 @@
 <template>
-  <BaseDialog :header="title" class="w-120">
-    <div class="message-dialog" :class="`message-dialog-${severity}`">
-      <span class="message-dialog-icon">
-        <i :class="ICONS[severity]" />
-      </span>
-      <div class="message-dialog-text" v-html="question"></div>
-    </div>
+  <MessageDialog kind="question" :title="title" :text="question" :severity="severity">
     <template #footer>
-      <Button autofocus
-        :label="yesLabel"
-        :severity="severity === 'danger' ? 'danger' : undefined"
-        @click="$emit('yes')"
-      />
-      <Button :label="noLabel" severity="secondary" @click="$emit('no')" />
+      <DialogButtons>
+        <Button :autofocus="severity !== 'danger'"
+          :label="yesLabel"
+          :severity="severity === 'danger' ? 'danger' : undefined"
+          @click="$emit('yes')"
+        />
+        <Button :autofocus="severity === 'danger'" :label="noLabel" severity="secondary" @click="$emit('no')" />
+      </DialogButtons>
     </template>
-  </BaseDialog>
+  </MessageDialog>
 </template>
 
 <script setup lang="ts">
-// Note: our message dialog styles (see message-dialog.css) are included in our global styles, which live in our shadow
-//       root (see src/assets/app.css).
-
-type Severity = 'danger' | 'warning' | 'info';
+import type { QuestionDialogSeverity } from './MessageDialog.vue';
 
 // Note #1: our buttons should preferably be labelled with what they do (e.g., "Reset All" and "Cancel") rather than
 //          with "Yes" and "No", so that the user doesn't have to read our question to know what they do.
 // Note #2: our yes button is only coloured (in red) if our question is about something dangerous (e.g., disconnecting
 //          from GitHub). Otherwise (i.e. for some information or a warning, such as being asked whether to save a
 //          modified file), it is a primary button since it is what the user is expected to do.
+// Note #3: our yes button has the focus by default, so that the user can just press Enter to do what they are expected
+//          to do, unless our question is about something dangerous, in which case our no button has the focus by
+//          default, so that pressing Enter doesn't do something that the user might regret (e.g., resetting all of
+//          their settings).
 
 withDefaults(
   defineProps<{
     title: string;
     question: string;
-    severity?: Severity;
+    severity?: QuestionDialogSeverity;
     yesLabel?: string;
     noLabel?: string;
   }>(),
@@ -48,10 +45,4 @@ defineEmits<{
   yes: [];
   no: [];
 }>();
-
-const ICONS: Record<Severity, string> = {
-  danger: 'pi pi-exclamation-triangle',
-  warning: 'pi pi-exclamation-triangle',
-  info: 'pi pi-question-circle'
-};
 </script>

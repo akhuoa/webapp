@@ -1,5 +1,6 @@
 /// <reference types="node" />
 
+import opencorPlotPackageJson from '@opencor/plot/package.json' with { type: 'json' };
 import * as primeVueAutoImportResolver from '@primevue/auto-import-resolver';
 import tailwindcssPlugin from '@tailwindcss/vite';
 import vuePlugin from '@vitejs/plugin-vue';
@@ -58,7 +59,13 @@ export default electronVite.defineConfig({
       __CELLDL_RUNTIME_BUNDLED__: JSON.stringify(true),
       __CELLDL_RUNTIME_PATH__: JSON.stringify(''),
       __LIBOPENCOR_VERSION__: JSON.stringify(libopencorVersion),
-      __OPENCOR_VERSION__: JSON.stringify(opencorVersion)
+      __OPENCOR_PLOT_VERSION__: JSON.stringify(opencorPlotPackageJson.version),
+
+      // Note: OpenCOR doesn't need a service worker, unlike OpenCOR's Web app (see src/renderer/scripts/sw.plugin.ts).
+
+      __OPENCOR_SERVICE_WORKER__: JSON.stringify(false),
+      __OPENCOR_VERSION__: JSON.stringify(opencorVersion),
+      __UPLOT_VERSION__: JSON.stringify(opencorPlotPackageJson.dependencies.uplot)
     },
     envDir: path.join(import.meta.dirname, 'src/renderer'),
     optimizeDeps: {
