@@ -79,7 +79,8 @@ import * as locApi from '../../libopencor/locApi';
 import { useOpenCORMessage } from '../OpenCORMessage';
 import { toastIssueDetail, useOpenCORToast } from '../OpenCORToast';
 
-import './toolbar-based-view.css';
+// Note: our toolbar-based view styles (see toolbar-based-view.css) are included in our global styles, which live in our
+//       shadow root (see src/assets/app.css).
 
 const EXPORT_KIND_DOWNLOAD = 'download';
 const EXPORT_KIND_SIMULATE = 'simulate';

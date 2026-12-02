@@ -57,7 +57,9 @@
       padding-top: calc(env(safe-area-inset-top) + 32px);
       padding-bottom: 0;
     }
-    :root.opencor-ios-installed-app #app:has(.p-menubar) {
+    /* Note: OpenCOR's main menu is in OpenCOR's shadow root, so OpenCOR lets us know that it shows it through the
+             data-opencor-main-menu attribute of its element. */
+    :root.opencor-ios-installed-app #app:has([data-opencor-main-menu]) {
       padding-top: 0;
     }
     body {
@@ -66,13 +68,14 @@
       margin: 0;
       overflow: hidden;
     }
+    /* Note: OpenCOR lets us know about its theme through the data-opencor-theme attribute of its element. */
     @media (prefers-color-scheme: dark) {
-      :root:not(.opencor-light-mode) body {
+      body:not(:has([data-opencor-theme="light"])) {
         background-color: #18181b; /* Dark version of --p-content-background. */
         color: #ffffff; /* Dark version of --p-content-color. */
       }
     }
-    :root.opencor-dark-mode body {
+    body:has([data-opencor-theme="dark"]) {
       background-color: #18181b; /* Dark version of --p-content-background. */
       color: #ffffff; /* Dark version of --p-content-color. */
     }
