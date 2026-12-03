@@ -42,7 +42,7 @@
     },
     "./style.css": "./dist/opencor.css"
   },
-  "version": "1.20261130.1",
+  "version": "1.20261207.0",
   "libopencorVersion": "1.20261125.0",
   "scripts": {
     "build": "vite build && bun scripts/generate.version.ts",
