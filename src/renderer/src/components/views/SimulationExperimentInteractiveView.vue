@@ -203,12 +203,10 @@
               <div class="flex flex-col grow gap-2 min-h-0 overflow-y-auto" :class="{ 'invisible pointer-events-none': simulationIssues.length }">
                 <GraphPanelWidget
                   v-for="(_plot, index) in actualUiJson.output.plots"
-                  :ref="(element: any) => graphPanelRefs[index] = element"
                   :key="`plot_${index}`"
                   class="w-full min-h-40"
-                  :margins="compMargins"
+                  :xAxisAlign="plotsXAxisAlignGroup"
                   :data="compData[index] || { traces: [] }"
-                  @marginsUpdated="(newMargins: PlotMargins) => onMarginsUpdated(`plot_${index}`, newMargins)"
                 />
               </div>
               <!--
@@ -269,7 +267,7 @@
 </template>
 
 <script setup lang="ts">
-import type { PlotData, PlotMargins, PlotTrace } from '@opencor/plot';
+import type { PlotData, PlotTrace } from '@opencor/plot';
 import * as vueusecore from '@vueuse/core';
 import Popover from 'primevue/popover';
 import * as vue from 'vue';
@@ -668,8 +666,11 @@ const onIsSimulatingChanged = (simulating: boolean): void => {
 };
 
 vue.watch(isSimulating, onIsSimulatingChanged);
-let margins: Record<string, PlotMargins> = {};
-const compMargins = vue.ref<PlotMargins>();
+
+// The group of plots whose X axes are to line up, i.e. all our plots (and only ours, hence a symbol, which is unique to
+// this instance of our view).
+
+const plotsXAxisAlignGroup = Symbol('plotsXAxisAlignGroup');
 
 const uiJsonIssues = vue.ref<locApi.Issue[]>(
   locApi.validateUiJson(uiJsonStructureRepaired.value ? props.uiJson : actualUiJson.value, {
@@ -740,7 +741,6 @@ const runColorPopoverIndex = vue.ref<number>(-1);
 const runColorPopoverVisible = vue.ref<boolean>(false);
 const runColorPopoverOpenedUsingKeyboard = vue.ref<boolean>(false);
 const runColorPopoverRef = vue.ref<InstanceType<typeof Popover> | undefined>();
-const graphPanelRefs = vue.ref<Record<number, InstanceType<typeof GraphPanelWidget> | undefined>>({});
 const appendTarget = vueCommon.useAppendTarget(rootRef as unknown as vue.Ref<HTMLElement | null>);
 
 const compData = vue.computed<PlotData[]>(() => {
@@ -788,7 +788,10 @@ const compData = vue.computed<PlotData[]>(() => {
         traceId: `${run.id}::${dataTrace.traceId ?? `${dataTrace.xValue}::${dataTrace.yValue}::${k}`}`,
         name: dataTrace.name + suffix,
         runLabel,
-        color: paletteColors[(baseColorIndex + k) % paletteColorsLength] ?? colors.DEFAULT_COLOR,
+        line: {
+          ...dataTrace.line,
+          color: paletteColors[(baseColorIndex + k) % paletteColorsLength] ?? colors.DEFAULT_COLOR
+        },
         legendRank: run.isLiveRun ? 1 : undefined
       });
     }
@@ -809,8 +812,8 @@ const compData = vue.computed<PlotData[]>(() => {
     addRunTraces(traces, i, 0);
 
     res.push({
-      xAxisTitle: liveDataVal[i]?.xAxisTitle,
-      yAxisTitle: liveDataVal[i]?.yAxisTitle,
+      xAxis: liveDataVal[i]?.xAxis,
+      yAxis: liveDataVal[i]?.yAxis,
       traces
     });
   }
@@ -1221,10 +1224,9 @@ const addExternalData = async (
       }
     }
 
-    // Update our simulation and reset the plot margins to accommodate any new traces that have been added.
+    // Update our simulation.
 
     updateSimulation();
-    onResetMargins();
 
     addedExternalDataHashes.add(csvHash);
 
@@ -1917,8 +1919,8 @@ const runSimulation = async (currentSimulationGeneration: number): Promise<void>
 
     if (!plot) {
       newLiveData[i] = {
-        xAxisTitle: '',
-        yAxisTitle: '',
+        xAxis: { title: '' },
+        yAxis: { title: '' },
         traces: []
       };
 
@@ -1957,7 +1959,7 @@ const runSimulation = async (currentSimulationGeneration: number): Promise<void>
         x: normalisedMain.x,
         yValue: plot.yValue,
         y: normalisedMain.y,
-        color: colors.DEFAULT_COLOR
+        line: { color: colors.DEFAULT_COLOR }
       }
     ];
 
@@ -2003,13 +2005,13 @@ const runSimulation = async (currentSimulationGeneration: number): Promise<void>
         x: normalisedAdditional.x,
         yValue: additionalTrace.yValue,
         y: normalisedAdditional.y,
-        color: colors.DEFAULT_COLOR
+        line: { color: colors.DEFAULT_COLOR }
       });
     }
 
     newLiveData[i] = {
-      xAxisTitle: plot.xAxisTitle,
-      yAxisTitle: plot.yAxisTitle,
+      xAxis: { title: plot.xAxisTitle },
+      yAxis: { title: plot.yAxisTitle },
       traces
     };
   }
@@ -2154,60 +2156,6 @@ vue.watch(
   },
   { flush: 'sync' }
 );
-
-// Margins-related event handlers.
-
-const onMarginsUpdated = (plotId: string, newMargins: PlotMargins): void => {
-  margins[plotId] = newMargins;
-
-  let marginCount = 0;
-  let maxLeft = 0;
-  let maxRight = 0;
-
-  for (const key in margins) {
-    const margin = margins[key];
-
-    if (!margin) {
-      continue;
-    }
-
-    ++marginCount;
-
-    maxLeft = Math.max(maxLeft, margin.left);
-    maxRight = Math.max(maxRight, margin.right);
-  }
-
-  if (marginCount !== actualUiJson.value.output.plots.length) {
-    compMargins.value = undefined;
-
-    return;
-  }
-
-  // Update our shared margins, but only if they have actually changed since updating them means that all our plots get
-  // relaid out.
-
-  if (compMargins.value?.left === maxLeft && compMargins.value?.right === maxRight) {
-    return;
-  }
-
-  compMargins.value = {
-    left: maxLeft,
-    right: maxRight
-  };
-};
-
-const onResetMargins = (): void => {
-  // Note: our plots only emit their margins when they change, so we must ask them to emit them again. Unsetting our
-  //       shared margins would get our plots to do so, but only if we had some shared margins (e.g., not if some plot
-  //       hadn't emitted its margins yet or if a plot was removed while there were some simulation issues).
-
-  margins = {};
-  compMargins.value = undefined;
-
-  for (const graphPanelRef of Object.values(graphPanelRefs.value)) {
-    graphPanelRef?.resetMargins();
-  }
-};
 
 // Runs-related event handlers
 
@@ -2725,16 +2673,6 @@ const onSettingsOk = (updatedSettings: SimulationExperimentInteractiveViewSettin
   // Update the simulation with the new UI JSON settings.
 
   updateSimulation();
-
-  // Reset the margins of our various plots.
-  // Note #1: this is needed when the number of plots changes or when a simulation couldn't originally be run and now it
-  //          can be run with the new settings. Without this, the plots will start with incorrect margins before they
-  //          get updated which results in some flashing.
-  // Note #2: we reset them even if the simulation has some issues since those issues may get resolved without our
-  //          settings being changed (e.g., by changing an input), in which case our plots would otherwise be shown with
-  //          the margins from before our settings were changed (see onMarginsUpdated()).
-
-  onResetMargins();
 };
 
 // Update the simulation following a change to one of our inputs.

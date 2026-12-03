@@ -2,7 +2,7 @@
   <div ref="rootRef" class="graph-panel h-full" :style="themeStyle">
     <OpenCORPlot ref="plotRef"
       :data="data"
-      :margins="margins"
+      :xAxisAlign="xAxisAlign"
       :showLegend="showLegend"
       :live="live"
       :theme="theme.useLightMode() ? 'light' : 'dark'"
@@ -11,7 +11,6 @@
       @contextMenu="onContextMenu"
       @csvExport="onCsvExport"
       @imageExport="onImageExport"
-      @marginsUpdated="(newMargins: PlotMargins) => emit('marginsUpdated', newMargins)"
     />
     <ContextMenuWidget ref="contextMenuRef" :model="contextMenuItems" :appendTo="appendTarget" @hide="onContextMenuHide" />
   </div>
@@ -34,8 +33,8 @@ import type {
   PlotContextMenuEvent,
   PlotCsvExportEvent,
   PlotData,
-  PlotImageExportEvent,
-  PlotMargins
+  PlotGroup,
+  PlotImageExportEvent
 } from '@opencor/plot';
 import type { MenuItem } from 'primevue/menuitem';
 import * as vue from 'vue';
@@ -53,7 +52,7 @@ import ContextMenuWidget from './ContextMenuWidget.vue';
 withDefaults(
   defineProps<{
     data: PlotData;
-    margins?: PlotMargins;
+    xAxisAlign?: PlotGroup;
     showLegend?: boolean;
     live?: boolean;
   }>(),
@@ -63,10 +62,6 @@ withDefaults(
   }
 );
 
-const emit = defineEmits<{
-  marginsUpdated: [newMargins: PlotMargins];
-}>();
-
 const OpenCORPlot = dependencies._opencorPlot as typeof OpenCORPlotComponent;
 const rootRef = vue.shallowRef<HTMLElement | null>(null);
 const plotRef = vue.ref<InstanceType<typeof OpenCORPlotComponent> | null>(null);
@@ -75,17 +70,6 @@ const theme = vueCommon.useTheme();
 const appendTarget = vueCommon.useAppendTarget(rootRef);
 const opencorMessage = useOpenCORMessage();
 const addToast = useOpenCORToast();
-
-const resetMargins = (): void => {
-  // Have our plot emit its current margins again (e.g., when the shared margins we are given are reset, see
-  // onResetMargins() in SimulationExperimentInteractiveView.vue).
-
-  plotRef.value?.resetMargins();
-};
-
-defineExpose({
-  resetMargins
-});
 
 // The colours of our plot, which are those of our theme (and which our plot also gives to its overlays).
 
