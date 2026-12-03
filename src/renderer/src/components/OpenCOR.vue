@@ -1640,8 +1640,9 @@ const processFile = async (
     }
   }
 
-  // Give a made-up name to a file that, in OpenCOR, was dropped but has no path (see common.DROPPED_FILE_PREFIX), unless
-  // it is being reopened, in which case we were given the name it was opened under (see electronApi.onOpenFile()).
+  // Give a made-up name to a file that, in OpenCOR, was dropped but has no path (see common.DROPPED_FILE_PREFIX),
+  // unless it is being reopened, in which case we were given the name it was opened under (see
+  // electronApi.onOpenFile()).
   // Note: such a file is otherwise only known by its name, so two different files with the same name would be mistaken
   //       for one another (i.e. the second one would not get opened and only one of them could be reopened).
 
@@ -1661,10 +1662,10 @@ const processFile = async (
   //          for the same file (and, with the C++ version of libOpenCOR, several File objects sharing, and therefore
   //          releasing, the same native file). Also, a file may be referred to using different paths (e.g., through a
   //          symbolic link), hence we keep track of the canonical path of the files that are being opened (our contents
-  //          component does the same for the files that are open, see ContentsComponent.findFileTab()).
-  //          This doesn't apply to a dropped file that has no path, though. Indeed, it is given a new made-up name each
-  //          time it is dropped (see above), since we cannot tell whether two such files are the same file (each drop
-  //          gives us a new File object), so dropping it twice results in two file tabs.
+  //          component does the same for the files that are open, see ContentsComponent.findFileTab()). This doesn't
+  //          apply to a dropped file that has no path, though. Indeed, it is given a new made-up name each time it is
+  //          dropped (see above), since we cannot tell whether two such files are the same file (each drop gives us a
+  //          new File object), so dropping it twice results in two file tabs.
   // Note #2: this may fail (e.g., if the file path cannot be determined), in which case we report the issue so that the
   //          user knows about it and our main process doesn't wait for the file forever (e.g., if the file is being
   //          reopened at startup, see MainWindow.fileOpenedOrNot()).
@@ -2249,8 +2250,8 @@ const onOpenSampleLorenzMenu = (): void => {
 //          we keep track of its contents, so that it can be reopened under the same name, but only for the current
 //          session, including in OpenCOR where we keep them for the main process to ask us to reopen the file (see
 //          closedInMemoryFiles). A file opened using some contents cannot be reopened.
-// Note #3: in OpenCOR, a dropped file that has no path also only exists in memory (see common.isInMemoryFilePath()),
-//          so we keep track of its File object, as for a file opened using a data URL.
+// Note #3: in OpenCOR, a dropped file that has no path also only exists in memory (see common.isInMemoryFilePath()), so
+//          we keep track of its File object, as for a file opened using a data URL.
 
 interface RecentFile {
   filePath: string;

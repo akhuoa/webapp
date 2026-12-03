@@ -206,6 +206,9 @@
                   :key="`plot_${index}`"
                   class="w-full min-h-40"
                   :xAxisAlign="plotsXAxisAlignGroup"
+                  :xAxisSync="linkedAxes.x ? plotsXAxisSyncGroups[index] : undefined"
+                  :yAxisSync="linkedAxes.y ? plotsYAxisSyncGroups[index] : undefined"
+                  :contextMenuItems="(items: ContextMenuItem[]) => plotContextMenuItems(items, index)"
                   :data="compData[index] || { traces: [] }"
                 />
               </div>
@@ -267,7 +270,7 @@
 </template>
 
 <script setup lang="ts">
-import type { PlotData, PlotTrace } from '@opencor/plot';
+import type { ContextMenuAction, ContextMenuItem, PlotData, PlotTrace } from '@opencor/plot';
 import * as vueusecore from '@vueuse/core';
 import Popover from 'primevue/popover';
 import * as vue from 'vue';
@@ -671,6 +674,92 @@ vue.watch(isSimulating, onIsSimulatingChanged);
 // this instance of our view).
 
 const plotsXAxisAlignGroup = Symbol('plotsXAxisAlignGroup');
+
+// The groups of plots whose X (or Y) axes are to be linked (i.e. synchronised), i.e. our plots that share the same X
+// (or Y) value, so that zooming or panning one of them along that axis does the same to the others. For example, our
+// plots against time get their X axes linked, so that hovering one of them also shows the values of the others, while
+// our phase plots of the same variable get their X or Y axes linked. A plot that doesn't share its X (or Y) value with
+// any other plot is not linked to any other plot along that axis.
+// Note #1: the X (or Y) axes of our plots can be unlinked (and linked again) using the X (or Y) axis submenu of their
+//          context menu (see plotContextMenuItems()).
+// Note #2: our groups are kept for the lifetime of our view, so that a plot doesn't leave and join its group again
+//          whenever our groups are recomputed (e.g., when our settings get changed).
+
+type PlotAxisName = 'x' | 'y';
+
+const linkedAxes = vue.reactive<Record<PlotAxisName, boolean>>({ x: true, y: true });
+const axisSyncGroups: Record<PlotAxisName, Map<string, symbol>> = { x: new Map(), y: new Map() };
+
+const plotsAxisSyncGroups = (axis: PlotAxisName): (symbol | undefined)[] => {
+  const plots = actualUiJson.value.output.plots;
+  const groups = axisSyncGroups[axis];
+  const plotValue = (plot: locApi.UiJsonOutputPlot): string => (axis === 'x' ? plot.xValue : plot.yValue).trim();
+  const valueCounts = new Map<string, number>();
+
+  for (const plot of plots) {
+    if (plot) {
+      const value = plotValue(plot);
+
+      valueCounts.set(value, (valueCounts.get(value) ?? 0) + 1);
+    }
+  }
+
+  return plots.map((plot) => {
+    if (!plot) {
+      return undefined;
+    }
+
+    const value = plotValue(plot);
+
+    if ((valueCounts.get(value) ?? 0) < 2) {
+      return undefined;
+    }
+
+    let group = groups.get(value);
+
+    if (!group) {
+      group = Symbol(`${axis}AxisSyncGroup::${value}`);
+
+      groups.set(value, group);
+    }
+
+    return group;
+  });
+};
+
+const plotsXAxisSyncGroups = vue.computed<(symbol | undefined)[]>(() => plotsAxisSyncGroups('x'));
+const plotsYAxisSyncGroups = vue.computed<(symbol | undefined)[]>(() => plotsAxisSyncGroups('y'));
+
+const plotContextMenuItems = (items: ContextMenuItem[], index: number): ContextMenuItem[] => {
+  // Add a checkable item to the X (or Y) axis submenu of a plot that can be linked to other plots along that axis, so
+  // that the X (or Y) axes of our plots can be linked or unlinked.
+
+  const addLinkedItem = (axis: PlotAxisName, syncGroups: (symbol | undefined)[]): void => {
+    if (!syncGroups[index]) {
+      return;
+    }
+
+    const axisItem = items.find((item): item is ContextMenuAction => 'id' in item && item.id === `${axis}Axis`);
+
+    axisItem?.items?.push(
+      {
+        separator: true
+      },
+      {
+        label: 'Linked',
+        checked: linkedAxes[axis],
+        command: () => {
+          linkedAxes[axis] = !linkedAxes[axis];
+        }
+      }
+    );
+  };
+
+  addLinkedItem('x', plotsXAxisSyncGroups.value);
+  addLinkedItem('y', plotsYAxisSyncGroups.value);
+
+  return items;
+};
 
 const uiJsonIssues = vue.ref<locApi.Issue[]>(
   locApi.validateUiJson(uiJsonStructureRepaired.value ? props.uiJson : actualUiJson.value, {

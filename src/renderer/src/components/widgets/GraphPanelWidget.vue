@@ -3,16 +3,19 @@
     <OpenCORPlot ref="plotRef"
       :data="data"
       :xAxisAlign="xAxisAlign"
+      :xAxisSync="xAxisSync"
+      :yAxisSync="yAxisSync"
       :showLegend="showLegend"
       :live="live"
       :theme="theme.useLightMode() ? 'light' : 'dark'"
       :appendTo="appendTarget"
       customContextMenu
+      :contextMenuItems="contextMenuItems"
       @contextMenu="onContextMenu"
       @csvExport="onCsvExport"
       @imageExport="onImageExport"
     />
-    <ContextMenuWidget ref="contextMenuRef" :model="contextMenuItems" :appendTo="appendTarget" @hide="onContextMenuHide" />
+    <ContextMenuWidget ref="contextMenuRef" :model="contextMenuModel" :appendTo="appendTarget" @hide="onContextMenuHide" />
   </div>
 </template>
 
@@ -53,6 +56,9 @@ withDefaults(
   defineProps<{
     data: PlotData;
     xAxisAlign?: PlotGroup;
+    xAxisSync?: PlotGroup;
+    yAxisSync?: PlotGroup;
+    contextMenuItems?: (items: ContextMenuItem[]) => ContextMenuItem[];
     showLegend?: boolean;
     live?: boolean;
   }>(),
@@ -99,7 +105,7 @@ const themeStyle = vue.computed<Record<string, string>>(() => {
 // Note: an item that is checkable (e.g., to make an axis logarithmic) must keep its checked property, even if it is
 //       false, since that is what makes it checkable (see ContextMenuWidget.vue).
 
-const contextMenuItems = vue.shallowRef<MenuItem[]>([]);
+const contextMenuModel = vue.shallowRef<MenuItem[]>([]);
 
 const menuItems = (items: ContextMenuItem[]): MenuItem[] => {
   return items.map((item: ContextMenuItem): MenuItem => {
@@ -125,7 +131,7 @@ const menuItems = (items: ContextMenuItem[]): MenuItem[] => {
 };
 
 const onContextMenu = (event: PlotContextMenuEvent): void => {
-  contextMenuItems.value = menuItems(event.items);
+  contextMenuModel.value = menuItems(event.items);
 
   contextMenuRef.value?.show(
     new MouseEvent('contextmenu', { clientX: event.clientX, clientY: event.clientY }),
