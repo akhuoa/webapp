@@ -1866,6 +1866,33 @@ const runSimulation = async (currentSimulationGeneration: number): Promise<void>
   const simulationVoi = instanceTask ? instanceTask.voi() : common.EMPTY_FLOAT64_ARRAY;
   const externalDataIdToSamples = new Map<string, ExternalDataSamples>();
 
+  // A helper function to mask (i.e. set to NaN) the values of some external data whose VOI values are outside the VOI
+  // range of our simulation. This ensures that a trace that uses only external data is plotted over the same VOI range
+  // as a trace that also uses model values (which are NaN outside the VOI range of our simulation, see
+  // externalDataValues()), and that it doesn't widen the range of any synced axis.
+
+  const simulationVoiFirst = simulationVoi.length ? (simulationVoi[0] as number) : Number.NaN;
+  const simulationVoiLast = simulationVoi.length ? (simulationVoi[simulationVoi.length - 1] as number) : Number.NaN;
+  const simulationVoiMin = Math.min(simulationVoiFirst, simulationVoiLast);
+  const simulationVoiMax = Math.max(simulationVoiFirst, simulationVoiLast);
+
+  const maskedExternalDataValues = (voi: math.FloatArray, values: math.FloatArray): math.FloatArray => {
+    const res = new Float64Array(values);
+
+    for (let i = 0; i < res.length; ++i) {
+      const voiValue = voi[i];
+
+      // Note: a comparison with NaN is always false, so a missing or NaN VOI value (or an empty simulation VOI) masks
+      //       the corresponding value.
+
+      if (!(voiValue !== undefined && voiValue >= simulationVoiMin && voiValue <= simulationVoiMax)) {
+        res[i] = Number.NaN;
+      }
+    }
+
+    return res;
+  };
+
   if (instanceTask) {
     for (const externalDataItem of actualUiJson.value.output.externalData ?? []) {
       try {
@@ -1902,7 +1929,7 @@ const runSimulation = async (currentSimulationGeneration: number): Promise<void>
               y: externalDataSerie
             });
 
-            samples.values[dataItem.id] = externalDataSerie;
+            samples.values[dataItem.id] = maskedExternalDataValues(externalDataItemVoi, externalDataSerie);
 
             externalDataIdToSamples.set(dataItem.id, samples);
           }
@@ -2019,10 +2046,11 @@ const runSimulation = async (currentSimulationGeneration: number): Promise<void>
   };
 
   // A helper function to evaluate the X and Y values of a trace at the points of the external data that it uses, if
-  // any, i.e. using the values of that external data as they are and interpolating the values of our model at the VOI
-  // values of that external data. This means that such a trace can be plotted using markers at the points of that
-  // external data (see externalDataTraceStyle()) rather than as a line that goes through its values interpolated at the
-  // VOI values of our simulation, which would look like many more points than were actually measured.
+  // any, i.e. using the values of that external data as they are (except outside the VOI range of our simulation, see
+  // maskedExternalDataValues()) and interpolating the values of our model at the VOI values of that external data. This
+  // means that such a trace can be plotted using markers (see externalDataTraceStyle()) at the points of that external
+  // data rather than as a line that goes through its values interpolated at the VOI values of our simulation, which
+  // would look like many more points than were actually measured.
   // Note #1: a trace that uses the external data of several files is not evaluated at the points of any of them (since
   //          those files may have different VOI values), so it is plotted as a line, like any other trace.
   // Note #2: the values of our model are interpolated at most once for a given external data file.
