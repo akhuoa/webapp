@@ -681,13 +681,16 @@ vue.watch(isSimulating, onIsSimulatingChanged);
 const plotsXAxisAlignGroup = Symbol('plotsXAxisAlignGroup');
 
 // The groups of plots whose X (or Y) axes are to be linked (i.e. synchronised), i.e. our plots that share the same X
-// (or Y) value, so that zooming or panning one of them along that axis does the same to the others. For example, our
+// (or Y) values, so that zooming or panning one of them along that axis does the same to the others. For example, our
 // plots against time get their X axes linked, so that hovering one of them also shows the values of the others, while
-// our phase plots of the same variable get their X or Y axes linked. A plot that doesn't share its X (or Y) value with
+// our phase plots of the same variable get their X or Y axes linked. A plot that doesn't share its X (or Y) values with
 // any other plot is not linked to any other plot along that axis.
-// Note #1: the X (or Y) axes of our plots can be unlinked (and linked again) using the X (or Y) axis submenu of their
+// Note #1: the X (or Y) values of a plot are those of all its traces (in no particular order), not just those of its
+//          main trace. Indeed, linked axes are fitted to the data of all the plots in their group, so an additional
+//          trace that only one plot has (e.g., 1000*m alongside V) would otherwise change the range of the others.
+// Note #2: the X (or Y) axes of our plots can be unlinked (and linked again) using the X (or Y) axis submenu of their
 //          context menu (see plotContextMenuItems()).
-// Note #2: our groups are kept for the lifetime of our view, so that a plot doesn't leave and join its group again
+// Note #3: our groups are kept for the lifetime of our view, so that a plot doesn't leave and join its group again
 //          whenever our groups are recomputed (e.g., when our settings get changed).
 
 type PlotAxisName = 'x' | 'y';
@@ -698,7 +701,17 @@ const axisSyncGroups: Record<PlotAxisName, Map<string, symbol>> = { x: new Map()
 const plotsAxisSyncGroups = (axis: PlotAxisName): (symbol | undefined)[] => {
   const plots = actualUiJson.value.output.plots;
   const groups = axisSyncGroups[axis];
-  const plotValue = (plot: locApi.UiJsonOutputPlot): string => (axis === 'x' ? plot.xValue : plot.yValue).trim();
+  const plotValue = (plot: locApi.UiJsonOutputPlot): string => {
+    const values = new Set<string>();
+
+    for (const trace of [plot, ...(plot.additionalTraces ?? [])]) {
+      if (trace) {
+        values.add((axis === 'x' ? trace.xValue : trace.yValue).trim());
+      }
+    }
+
+    return JSON.stringify([...values].sort());
+  };
   const valueCounts = new Map<string, number>();
 
   for (const plot of plots) {
