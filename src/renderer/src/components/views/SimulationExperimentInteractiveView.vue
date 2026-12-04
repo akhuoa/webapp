@@ -206,8 +206,8 @@
                   :key="`plot_${index}`"
                   class="w-full min-h-40"
                   :xAxisAlign="plotsXAxisAlignGroup"
-                  :xAxisSync="linkedAxes.x ? plotsXAxisSyncGroups[index] : undefined"
-                  :yAxisSync="linkedAxes.y ? plotsYAxisSyncGroups[index] : undefined"
+                  :xAxisSync="linkedAxisSyncGroup(plotsXAxisSyncGroups[index])"
+                  :yAxisSync="linkedAxisSyncGroup(plotsYAxisSyncGroups[index])"
                   :contextMenuItems="(items: ContextMenuItem[]) => plotContextMenuItems(items, index)"
                   :data="compData[index] || { traces: [] }"
                 />
@@ -688,14 +688,14 @@ const plotsXAxisAlignGroup = Symbol('plotsXAxisAlignGroup');
 // Note #1: the X (or Y) values of a plot are those of all its traces (in no particular order), not just those of its
 //          main trace. Indeed, linked axes are fitted to the data of all the plots in their group, so an additional
 //          trace that only one plot has (e.g., 1000*m alongside V) would otherwise change the range of the others.
-// Note #2: the X (or Y) axes of our plots can be unlinked (and linked again) using the X (or Y) axis submenu of their
-//          context menu (see plotContextMenuItems()).
+// Note #2: the X (or Y) axes of the plots in a group can be unlinked (and linked again) using the X (or Y) axis submenu
+//          of their context menu (see plotContextMenuItems()), without affecting any other group.
 // Note #3: our groups are kept for the lifetime of our view, so that a plot doesn't leave and join its group again
 //          whenever our groups are recomputed (e.g., when our settings get changed).
 
 type PlotAxisName = 'x' | 'y';
 
-const linkedAxes = vue.reactive<Record<PlotAxisName, boolean>>({ x: true, y: true });
+const unlinkedAxisSyncGroups = vue.reactive(new Set<symbol>());
 const axisSyncGroups: Record<PlotAxisName, Map<string, symbol>> = { x: new Map(), y: new Map() };
 
 const plotsAxisSyncGroups = (axis: PlotAxisName): (symbol | undefined)[] => {
@@ -748,12 +748,20 @@ const plotsAxisSyncGroups = (axis: PlotAxisName): (symbol | undefined)[] => {
 const plotsXAxisSyncGroups = vue.computed<(symbol | undefined)[]>(() => plotsAxisSyncGroups('x'));
 const plotsYAxisSyncGroups = vue.computed<(symbol | undefined)[]>(() => plotsAxisSyncGroups('y'));
 
+// The group to which the X (or Y) axis of a plot is to be linked, i.e. its group unless that group has been unlinked.
+
+const linkedAxisSyncGroup = (group: symbol | undefined): symbol | undefined => {
+  return group && !unlinkedAxisSyncGroups.has(group) ? group : undefined;
+};
+
 const plotContextMenuItems = (items: ContextMenuItem[], index: number): ContextMenuItem[] => {
   // Add a checkable item to the X (or Y) axis submenu of a plot that can be linked to other plots along that axis, so
-  // that the X (or Y) axes of our plots can be linked or unlinked.
+  // that the X (or Y) axes of the plots in its group can be linked or unlinked.
 
   const addLinkedItem = (axis: PlotAxisName, syncGroups: (symbol | undefined)[]): void => {
-    if (!syncGroups[index]) {
+    const group = syncGroups[index];
+
+    if (!group) {
       return;
     }
 
@@ -765,9 +773,13 @@ const plotContextMenuItems = (items: ContextMenuItem[], index: number): ContextM
       },
       {
         label: 'Linked',
-        checked: linkedAxes[axis],
+        checked: !unlinkedAxisSyncGroups.has(group),
         command: () => {
-          linkedAxes[axis] = !linkedAxes[axis];
+          if (unlinkedAxisSyncGroups.has(group)) {
+            unlinkedAxisSyncGroups.delete(group);
+          } else {
+            unlinkedAxisSyncGroups.add(group);
+          }
         }
       }
     );
