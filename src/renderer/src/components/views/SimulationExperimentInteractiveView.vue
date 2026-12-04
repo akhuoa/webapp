@@ -314,6 +314,11 @@ interface ExternalDataValues {
   y: math.FloatArray;
 }
 
+interface ExternalDataSamples {
+  voi: math.FloatArray;
+  values: Record<string, math.FloatArray>;
+}
+
 const props = defineProps<{
   file: locApi.File;
   uiJson?: locApi.UiJson;
@@ -1855,10 +1860,13 @@ const runSimulation = async (currentSimulationGeneration: number): Promise<void>
   };
 
   // Interpolate any external data at the VOI values of our simulation and add the interpolated values to our scope.
+  // Note: we also keep track of the VOI values and data series of our external data, so that a trace that uses some
+  //       external data can be plotted at the points of that external data (see externalDataSamples()).
+
+  const simulationVoi = instanceTask ? instanceTask.voi() : common.EMPTY_FLOAT64_ARRAY;
+  const externalDataIdToSamples = new Map<string, ExternalDataSamples>();
 
   if (instanceTask) {
-    const simulationVoi = instanceTask.voi();
-
     for (const externalDataItem of actualUiJson.value.output.externalData ?? []) {
       try {
         const voiValues = externalDataItem.voiValues;
@@ -1880,6 +1888,11 @@ const runSimulation = async (currentSimulationGeneration: number): Promise<void>
           }
         }
 
+        const samples: ExternalDataSamples = {
+          voi: externalDataItemVoi,
+          values: Object.create(null)
+        };
+
         for (const dataItem of externalDataItem.data) {
           const externalDataSerie = externalDataSeries[dataItem.name];
 
@@ -1888,6 +1901,10 @@ const runSimulation = async (currentSimulationGeneration: number): Promise<void>
               x: externalDataItemVoi,
               y: externalDataSerie
             });
+
+            samples.values[dataItem.id] = externalDataSerie;
+
+            externalDataIdToSamples.set(dataItem.id, samples);
           }
         }
       } catch (error: unknown) {
@@ -2001,6 +2018,109 @@ const runSimulation = async (currentSimulationGeneration: number): Promise<void>
     };
   };
 
+  // A helper function to evaluate the X and Y values of a trace at the points of the external data that it uses, if
+  // any, i.e. using the values of that external data as they are and interpolating the values of our model at the VOI
+  // values of that external data. This means that such a trace can be plotted using markers at the points of that
+  // external data (see externalDataTraceStyle()) rather than as a line that goes through its values interpolated at the
+  // VOI values of our simulation, which would look like many more points than were actually measured.
+  // Note #1: a trace that uses the external data of several files is not evaluated at the points of any of them (since
+  //          those files may have different VOI values), so it is plotted as a line, like any other trace.
+  // Note #2: the values of our model are interpolated at most once for a given external data file.
+  // Note #3: should an expression fail to be evaluated at the points of some external data, then its trace is plotted
+  //          as a line, like any other trace, since evaluating it at the VOI values of our simulation has already
+  //          reported any issue with it.
+
+  const interpolatedModelValues = new Map<ExternalDataSamples, Map<string, math.FloatArray>>();
+
+  const externalDataSamples = (
+    xValue: string,
+    yValue: string
+  ): { x: math.FloatArray; y: math.FloatArray } | undefined => {
+    const identifiers = new Set([...math.expressionIdentifiers(xValue), ...math.expressionIdentifiers(yValue)]);
+    let samples: ExternalDataSamples | undefined;
+
+    for (const identifier of identifiers) {
+      const identifierSamples = externalDataIdToSamples.get(identifier);
+
+      if (identifierSamples) {
+        if (samples && samples !== identifierSamples) {
+          return undefined;
+        }
+
+        samples = identifierSamples;
+      }
+    }
+
+    if (!samples) {
+      return undefined;
+    }
+
+    let modelValues = interpolatedModelValues.get(samples);
+
+    if (!modelValues) {
+      modelValues = new Map<string, math.FloatArray>();
+
+      interpolatedModelValues.set(samples, modelValues);
+    }
+
+    const scope: math.ExpressionScope = {};
+
+    for (const identifier of identifiers) {
+      const externalValues = samples.values[identifier];
+
+      if (externalValues) {
+        scope[identifier] = externalValues;
+
+        continue;
+      }
+
+      if (!Object.hasOwn(modelScope, identifier)) {
+        continue;
+      }
+
+      const value = modelScope[identifier] as number | math.FloatArray;
+
+      if (typeof value === 'number') {
+        scope[identifier] = value;
+
+        continue;
+      }
+
+      let modelValue = modelValues.get(identifier);
+
+      if (!modelValue) {
+        modelValue = externalDataValues(samples.voi, {
+          x: simulationVoi,
+          y: value
+        });
+
+        modelValues.set(identifier, modelValue);
+      }
+
+      scope[identifier] = modelValue;
+    }
+
+    try {
+      return normaliseFloat64Arrays(evaluateExpression(xValue, scope), evaluateExpression(yValue, scope));
+    } catch {
+      return undefined;
+    }
+  };
+
+  // A helper function to get the style of a trace, i.e. markers without a line for a trace that is plotted at the
+  // points of some external data (see externalDataSamples()) and a line otherwise.
+
+  const externalDataTraceStyle = (isExternalDataTrace: boolean): Pick<PlotTrace, 'line' | 'marker'> => {
+    return isExternalDataTrace
+      ? {
+          line: { type: 'none', color: colors.DEFAULT_COLOR },
+          marker: {}
+        }
+      : {
+          line: { color: colors.DEFAULT_COLOR }
+        };
+  };
+
   const newLiveData: PlotData[] = [];
 
   for (let i = 0; i < actualUiJson.value.output.plots.length; ++i) {
@@ -2038,7 +2158,8 @@ const runSimulation = async (currentSimulationGeneration: number): Promise<void>
       });
     }
 
-    const normalisedMain = normaliseFloat64Arrays(xMain, yMain);
+    const externalDataMain = externalDataSamples(plot.xValue, plot.yValue);
+    const normalisedMain = externalDataMain ?? normaliseFloat64Arrays(xMain, yMain);
 
     const traces: PlotTrace[] = [
       {
@@ -2048,7 +2169,7 @@ const runSimulation = async (currentSimulationGeneration: number): Promise<void>
         x: normalisedMain.x,
         yValue: plot.yValue,
         y: normalisedMain.y,
-        line: { color: colors.DEFAULT_COLOR }
+        ...externalDataTraceStyle(externalDataMain !== undefined)
       }
     ];
 
@@ -2085,7 +2206,8 @@ const runSimulation = async (currentSimulationGeneration: number): Promise<void>
         });
       }
 
-      const normalisedAdditional = normaliseFloat64Arrays(xAdditional, yAdditional);
+      const externalDataAdditional = externalDataSamples(additionalTrace.xValue, additionalTrace.yValue);
+      const normalisedAdditional = externalDataAdditional ?? normaliseFloat64Arrays(xAdditional, yAdditional);
 
       traces.push({
         traceId: `plot_${i}::trace_${additionalTraceIndex + 1}`,
@@ -2094,7 +2216,7 @@ const runSimulation = async (currentSimulationGeneration: number): Promise<void>
         x: normalisedAdditional.x,
         yValue: additionalTrace.yValue,
         y: normalisedAdditional.y,
-        line: { color: colors.DEFAULT_COLOR }
+        ...externalDataTraceStyle(externalDataAdditional !== undefined)
       });
     }
 
