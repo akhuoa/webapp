@@ -208,7 +208,7 @@
                   :xAxisAlign="plotsXAxisAlignGroup"
                   :xAxisSync="linkedAxisSyncGroup(plotsXAxisSyncGroups[index])"
                   :yAxisSync="linkedAxisSyncGroup(plotsYAxisSyncGroups[index])"
-                  :contextMenuItems="(items: ContextMenuItem[]) => plotContextMenuItems(items, index)"
+                  :contextMenuItems="plotContextMenuItemsCallback(index)"
                   :data="compData[index] || { traces: [] }"
                 />
               </div>
@@ -799,6 +799,21 @@ const plotContextMenuItems = (items: ContextMenuItem[], index: number): ContextM
   addLinkedItem('y', plotsYAxisSyncGroups.value);
 
   return items;
+};
+
+// The callback that gives its context menu items to a plot (see plotContextMenuItems()), which is the same for a given
+// plot for the lifetime of our view, so that a plot doesn't get re-rendered whenever our view gets re-rendered, as it
+// would if it got a new callback every time.
+// Note: a plot still gets up-to-date context menu items since our callback gets the groups of our plots (and whether
+//       they are linked) when it is called, i.e. when the plot builds its context menu items, which it does again if
+//       any of those has changed since it is reactive state.
+
+const plotsContextMenuItems: ((items: ContextMenuItem[]) => ContextMenuItem[])[] = [];
+
+const plotContextMenuItemsCallback = (index: number): ((items: ContextMenuItem[]) => ContextMenuItem[]) => {
+  plotsContextMenuItems[index] ??= (items: ContextMenuItem[]): ContextMenuItem[] => plotContextMenuItems(items, index);
+
+  return plotsContextMenuItems[index];
 };
 
 const uiJsonIssues = vue.ref<locApi.Issue[]>(
