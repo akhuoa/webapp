@@ -694,6 +694,9 @@ const plotsXAxisAlignGroup = Symbol('plotsXAxisAlignGroup');
 //          its group again whenever our groups are recomputed (e.g., when our settings get changed), but it is
 //          forgotten (incl. whether it was unlinked) once they don't, so that we don't keep track of all the X (or Y)
 //          values that some plots have ever shared.
+// Note #4: X (or Y) values are compared using their canonical form (see canonicalExpression() in math.ts), so that
+//          plots whose X (or Y) values are written differently but mean the same thing (e.g., 2*t and 2 * t) are in the
+//          same group.
 
 type PlotAxisName = 'x' | 'y';
 
@@ -714,7 +717,7 @@ const plotsAxisSyncGroups = (axis: PlotAxisName): (symbol | undefined)[] => {
       if (trace) {
         const value: unknown = axis === 'x' ? trace.xValue : trace.yValue;
 
-        values.add(typeof value === 'string' ? value.trim() : '');
+        values.add(typeof value === 'string' ? math.canonicalExpression(value) : '');
       }
     }
 

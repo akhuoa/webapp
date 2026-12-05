@@ -23,9 +23,14 @@ interface CompiledExpression {
   evaluate: (scope: ExpressionScope) => MathJsResult;
 }
 
+interface MathJsNode {
+  toString: (options?: { implicit?: 'hide' | 'show'; parenthesis?: 'all' | 'auto' | 'keep' }) => string;
+}
+
 interface MathJsLike {
   import: (object: Record<string, MathJsFunction>, options?: { override?: boolean }) => void;
   compile: (expression: string) => CompiledExpression;
+  parse: (expression: string) => MathJsNode;
 }
 
 const ELEMENTWISE_REGEX = /\.([*/^])/g;
@@ -877,6 +882,34 @@ const sharedMathJs = (): MathJsLike => {
   );
 
   mathJs = res;
+
+  return res;
+};
+
+// A helper function to get the canonical form of an expression, so that expressions that are written differently but
+// mean the same thing (e.g., "2*t", "2 * t", "2t", and "(2*t)") can be recognised as such.
+// Note #1: we parse the expression and turn it back into a string, which normalises spacing, implicit multiplications,
+//          unneeded parentheses, numbers in scientific notation, and element-wise operators (which behave like their
+//          normal counterparts, see Float64ArrayMath.normaliseExpression()), but not equivalent forms that need some
+//          algebra (e.g., "t*2" and "2*t").
+// Note #2: an expression that cannot be parsed is only trimmed.
+
+const canonicalExpressions = new Map<string, string>();
+
+export const canonicalExpression = (expression: string): string => {
+  let res = canonicalExpressions.get(expression);
+
+  if (res === undefined) {
+    try {
+      res = sharedMathJs()
+        .parse(expression.replace(ELEMENTWISE_REGEX, '$1'))
+        .toString({ implicit: 'show', parenthesis: 'auto' });
+    } catch {
+      res = expression.trim();
+    }
+
+    canonicalExpressions.set(expression, res);
+  }
 
   return res;
 };
