@@ -2127,6 +2127,9 @@ const runSimulation = async (currentSimulationGeneration: number): Promise<void>
   // Note #3: should an expression fail to be evaluated at the points of some external data, then its trace is plotted
   //          as a line, like any other trace, since evaluating it at the VOI values of our simulation has already
   //          reported any issue with it.
+  // Note #4: a trace gets the same values at the points of some external data as at the VOI values of our simulation
+  //          only because all the functions that an expression can use are element-wise (see ALLOWED_FUNCTIONS in
+  //          math.ts), e.g., max(V) fails while max(V, d1) works.
 
   const interpolatedModelValues = new Map<ExternalDataSamples, Map<string, math.FloatArray>>();
 

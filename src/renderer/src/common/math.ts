@@ -61,8 +61,12 @@ export const expressionIdentifiers = (expression: string): string[] => {
 // The functions and constants that can be used in an expression.
 
 const ALLOWED_FUNCTIONS = new Set([
-  // Note: this list must be kept in sync with the functions imported into Math.js in sharedMathJs(), as well as some
-  //       constants.
+  // Note #1: this list must be kept in sync with the functions imported into Math.js in sharedMathJs(), as well as some
+  //          constants.
+  // Note #2: all these functions are element-wise (e.g., min() and max() take two arguments rather than reduce an
+  //          array), which the interactive view relies on to evaluate a trace at the points of some external data
+  //          rather than at the VOI values of our simulation (see externalDataSamples()). So, a function that works on
+  //          a whole array (e.g., sum() or mean()) must not be added without revisiting that.
 
   'add',
   'subtract',
