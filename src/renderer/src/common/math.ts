@@ -893,13 +893,23 @@ const sharedMathJs = (): MathJsLike => {
 //          normal counterparts, see Float64ArrayMath.normaliseExpression()), but not equivalent forms that need some
 //          algebra (e.g., "t*2" and "2*t").
 // Note #2: an expression that cannot be parsed is only trimmed.
+// Note #3: we cache the canonical form of the most recently used expressions only (i.e. we use a least recently used
+//          cache), so that our cache doesn't keep growing during a session (e.g., as the X and Y values of some plots
+//          get edited in the settings dialog or as different files get opened).
+
+const MAXIMUM_NUMBER_OF_CANONICAL_EXPRESSIONS = 256;
 
 const canonicalExpressions = new Map<string, string>();
 
 export const canonicalExpression = (expression: string): string => {
   let res = canonicalExpressions.get(expression);
 
-  if (res === undefined) {
+  if (res !== undefined) {
+    // Move the expression to the end of our cache, i.e. make it our most recently used expression.
+
+    canonicalExpressions.delete(expression);
+    canonicalExpressions.set(expression, res);
+  } else {
     try {
       res = sharedMathJs()
         .parse(expression.replace(ELEMENTWISE_REGEX, '$1'))
@@ -909,6 +919,12 @@ export const canonicalExpression = (expression: string): string => {
     }
 
     canonicalExpressions.set(expression, res);
+
+    // Remove our least recently used expression (i.e. the first one in our cache), if our cache has become too big.
+
+    if (canonicalExpressions.size > MAXIMUM_NUMBER_OF_CANONICAL_EXPRESSIONS) {
+      canonicalExpressions.delete(canonicalExpressions.keys().next().value as string);
+    }
   }
 
   return res;
