@@ -690,8 +690,10 @@ const plotsXAxisAlignGroup = Symbol('plotsXAxisAlignGroup');
 //          trace that only one plot has (e.g., 1000*m alongside V) would otherwise change the range of the others.
 // Note #2: the X (or Y) axes of the plots in a group can be unlinked (and linked again) using the X (or Y) axis submenu
 //          of their context menu (see plotContextMenuItems()), without affecting any other group.
-// Note #3: our groups are kept for the lifetime of our view, so that a plot doesn't leave and join its group again
-//          whenever our groups are recomputed (e.g., when our settings get changed).
+// Note #3: a group is kept for as long as some plots share its X (or Y) values, so that a plot doesn't leave and join
+//          its group again whenever our groups are recomputed (e.g., when our settings get changed), but it is
+//          forgotten (incl. whether it was unlinked) once they don't, so that we don't keep track of all the X (or Y)
+//          values that some plots have ever shared.
 
 type PlotAxisName = 'x' | 'y';
 
@@ -700,7 +702,8 @@ const axisSyncGroups: Record<PlotAxisName, Map<string, symbol>> = { x: new Map()
 
 const plotsAxisSyncGroups = (axis: PlotAxisName): (symbol | undefined)[] => {
   const plots = actualUiJson.value.output.plots;
-  const groups = axisSyncGroups[axis];
+  const oldGroups = axisSyncGroups[axis];
+  const groups = new Map<string, symbol>();
   const plotValue = (plot: locApi.UiJsonOutputPlot): string => {
     const values = new Set<string>();
 
@@ -722,7 +725,7 @@ const plotsAxisSyncGroups = (axis: PlotAxisName): (symbol | undefined)[] => {
     }
   }
 
-  return plots.map((plot) => {
+  const res = plots.map((plot) => {
     if (!plot) {
       return undefined;
     }
@@ -733,20 +736,32 @@ const plotsAxisSyncGroups = (axis: PlotAxisName): (symbol | undefined)[] => {
       return undefined;
     }
 
-    let group = groups.get(value);
+    const group = groups.get(value) ?? oldGroups.get(value) ?? Symbol(`${axis}AxisSyncGroup::${value}`);
 
-    if (!group) {
-      group = Symbol(`${axis}AxisSyncGroup::${value}`);
-
-      groups.set(value, group);
-    }
+    groups.set(value, group);
 
     return group;
   });
+
+  axisSyncGroups[axis] = groups;
+
+  return res;
 };
 
 const plotsXAxisSyncGroups = vue.computed<(symbol | undefined)[]>(() => plotsAxisSyncGroups('x'));
 const plotsYAxisSyncGroups = vue.computed<(symbol | undefined)[]>(() => plotsAxisSyncGroups('y'));
+
+// Forget about the unlinked groups that are no longer used (see Note #3 above).
+
+vue.watch([plotsXAxisSyncGroups, plotsYAxisSyncGroups], ([xAxisSyncGroups, yAxisSyncGroups]) => {
+  const usedAxisSyncGroups = new Set([...xAxisSyncGroups, ...yAxisSyncGroups]);
+
+  for (const group of unlinkedAxisSyncGroups) {
+    if (!usedAxisSyncGroups.has(group)) {
+      unlinkedAxisSyncGroups.delete(group);
+    }
+  }
+});
 
 // The group to which the X (or Y) axis of a plot is to be linked, i.e. its group unless that group has been unlinked.
 
