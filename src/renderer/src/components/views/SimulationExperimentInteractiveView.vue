@@ -1939,7 +1939,10 @@ const runSimulation = async (currentSimulationGeneration: number): Promise<void>
   // A helper function to mask (i.e. set to NaN) the values of some external data whose VOI values are outside the VOI
   // range of our simulation. This ensures that a trace that uses only external data is plotted over the same VOI range
   // as a trace that also uses model values (which are NaN outside the VOI range of our simulation, see
-  // externalDataValues()), and that it doesn't widen the range of any synced axis.
+  // externalDataValues()), and that it doesn't widen the range of any synced axis. It also ensures that such a trace is
+  // plotted over the same VOI range whether it is plotted at the points of its external data (see
+  // externalDataSamples()) or as a line, like all traces were before, since it is then evaluated using the values of
+  // that external data interpolated at the VOI values of our simulation, which are NaN outside that range.
 
   const simulationVoiFirst = simulationVoi.length ? (simulationVoi[0] as number) : Number.NaN;
   const simulationVoiLast = simulationVoi.length ? (simulationVoi[simulationVoi.length - 1] as number) : Number.NaN;
