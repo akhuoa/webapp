@@ -1511,7 +1511,19 @@ vue.watch(
   { deep: true, immediate: true }
 );
 
+// A helper function to determine the tolerance to use when checking whether a VOI value is within a VOI range, so that
+// a VOI value that is only a few ULPs off a bound of that range (e.g., the last VOI value of our simulation, if it is
+// computed from a fractional point interval) is considered to be on that bound.
+
+const VOI_RELATIVE_TOLERANCE = 1e-9;
+
+const voiTolerance = (min: number, max: number): number => {
+  return VOI_RELATIVE_TOLERANCE * Math.max(Math.abs(min), Math.abs(max), max - min);
+};
+
 // A helper function to interpolate external data values at the VOI values of our simulation.
+// Note: a VOI value that is outside the VOI range of our input data, but within tolerance of it (see voiTolerance()),
+//       is clamped to that range.
 
 const externalDataValues = (voi: math.FloatArray, externalDataMapping: ExternalDataValues): math.FloatArray => {
   const voiLength = voi.length;
@@ -1613,18 +1625,21 @@ const externalDataValues = (voi: math.FloatArray, externalDataMapping: ExternalD
 
   const xFirst = normalisedX[0] as number;
   const xLast = normalisedX[normalisedLength - 1] as number;
+  const xTolerance = voiTolerance(xFirst, xLast);
 
   if (isVoiIncreasing) {
     let j = 0;
 
     for (let i = 0; i < voiLength; ++i) {
-      const voiValue = voi[i] as number;
+      const rawVoiValue = voi[i] as number;
 
-      if (voiValue < xFirst || voiValue > xLast) {
+      if (!(rawVoiValue >= xFirst - xTolerance && rawVoiValue <= xLast + xTolerance)) {
         res[i] = Number.NaN;
 
         continue;
       }
+
+      const voiValue = Math.min(Math.max(rawVoiValue, xFirst), xLast);
 
       while (j + 1 < normalisedLength && (normalisedX[j + 1] as number) < voiValue) {
         ++j;
@@ -1642,13 +1657,15 @@ const externalDataValues = (voi: math.FloatArray, externalDataMapping: ExternalD
     }
   } else {
     for (let i = 0; i < voiLength; ++i) {
-      const voiValue = voi[i] as number;
+      const rawVoiValue = voi[i] as number;
 
-      if (voiValue < xFirst || voiValue > xLast) {
+      if (!(rawVoiValue >= xFirst - xTolerance && rawVoiValue <= xLast + xTolerance)) {
         res[i] = Number.NaN;
 
         continue;
       }
+
+      const voiValue = Math.min(Math.max(rawVoiValue, xFirst), xLast);
 
       // Binary search for the enclosing segment index j where x[j] <= voiValue <= x[j + 1].
 
@@ -1960,6 +1977,7 @@ const runSimulation = async (currentSimulationGeneration: number): Promise<void>
   const simulationVoiLast = simulationVoi.length ? (simulationVoi[simulationVoi.length - 1] as number) : Number.NaN;
   const simulationVoiMin = Math.min(simulationVoiFirst, simulationVoiLast);
   const simulationVoiMax = Math.max(simulationVoiFirst, simulationVoiLast);
+  const simulationVoiTolerance = voiTolerance(simulationVoiMin, simulationVoiMax);
 
   const maskedExternalDataValues = (voi: math.FloatArray, values: math.FloatArray): math.FloatArray => {
     const res = new Float64Array(values);
@@ -1967,10 +1985,19 @@ const runSimulation = async (currentSimulationGeneration: number): Promise<void>
     for (let i = 0; i < res.length; ++i) {
       const voiValue = voi[i];
 
-      // Note: a comparison with NaN is always false, so a missing or NaN VOI value (or an empty simulation VOI) masks
-      //       the corresponding value.
+      // Note #1: a VOI value that is within tolerance of the VOI range of our simulation (see voiTolerance()) doesn't
+      //          mask the corresponding value, so that a measurement taken exactly at the starting or ending point of
+      //          our simulation is still plotted.
+      // Note #2: a comparison with NaN is always false, so a missing or NaN VOI value (or an empty simulation VOI)
+      //          masks the corresponding value.
 
-      if (!(voiValue !== undefined && voiValue >= simulationVoiMin && voiValue <= simulationVoiMax)) {
+      if (
+        !(
+          voiValue !== undefined &&
+          voiValue >= simulationVoiMin - simulationVoiTolerance &&
+          voiValue <= simulationVoiMax + simulationVoiTolerance
+        )
+      ) {
         res[i] = Number.NaN;
       }
     }
