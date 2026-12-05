@@ -2167,8 +2167,8 @@ const runSimulation = async (currentSimulationGeneration: number): Promise<void>
   //          those files may have different VOI values), so it is plotted as a line, like any other trace.
   // Note #2: the values of our model are interpolated at most once for a given external data file.
   // Note #3: should an expression fail to be evaluated at the points of some external data, then its trace is plotted
-  //          as a line, like any other trace, since evaluating it at the VOI values of our simulation has already
-  //          reported any issue with it.
+  //          as a line, like any other trace, since it is then evaluated at the VOI values of our simulation, which
+  //          reports any issue with it (see traceData()).
   // Note #4: a trace gets the same values at the points of some external data as at the VOI values of our simulation
   //          only because all the functions that an expression can use are element-wise (see ALLOWED_FUNCTIONS in
   //          math.ts), e.g., max(V) fails while max(V, d1) works.
@@ -2264,6 +2264,48 @@ const runSimulation = async (currentSimulationGeneration: number): Promise<void>
         };
   };
 
+  // A helper function to evaluate the X and Y values of a trace, i.e. at the points of the external data that it uses,
+  // if any (see externalDataSamples()), and at the VOI values of our simulation otherwise, reporting any issue with it.
+  // Note: a trace is evaluated at the VOI values of our simulation only if it cannot be evaluated at the points of some
+  //       external data, so that we don't evaluate it twice (and throw one of the results away).
+
+  const traceData = (
+    xValue: string,
+    yValue: string,
+    traceNumber: number,
+    plotNumber: number
+  ): { x: math.FloatArray; y: math.FloatArray; isExternalDataTrace: boolean } => {
+    const externalData = externalDataSamples(xValue, yValue);
+
+    if (externalData) {
+      return { ...externalData, isExternalDataTrace: true };
+    }
+
+    let x: math.FloatArray = common.EMPTY_FLOAT64_ARRAY;
+
+    try {
+      x = evaluateExpression(xValue, modelScope);
+    } catch (error: unknown) {
+      issues.push({
+        type: locApi.IssueType.ERROR,
+        description: `An error occurred while evaluating the X value of trace ${traceNumber} of plot ${plotNumber} (${common.formatMessage(common.formatError(error), false)}).`
+      });
+    }
+
+    let y: math.FloatArray = common.EMPTY_FLOAT64_ARRAY;
+
+    try {
+      y = evaluateExpression(yValue, modelScope);
+    } catch (error: unknown) {
+      issues.push({
+        type: locApi.IssueType.ERROR,
+        description: `An error occurred while evaluating the Y value of trace ${traceNumber} of plot ${plotNumber} (${common.formatMessage(common.formatError(error), false)}).`
+      });
+    }
+
+    return { ...normaliseFloat64Arrays(x, y), isExternalDataTrace: false };
+  };
+
   const newLiveData: PlotData[] = [];
 
   for (let i = 0; i < actualUiJson.value.output.plots.length; ++i) {
@@ -2279,40 +2321,17 @@ const runSimulation = async (currentSimulationGeneration: number): Promise<void>
       continue;
     }
 
-    let xMain: math.FloatArray = common.EMPTY_FLOAT64_ARRAY;
-
-    try {
-      xMain = evaluateExpression(plot.xValue, modelScope);
-    } catch (error: unknown) {
-      issues.push({
-        type: locApi.IssueType.ERROR,
-        description: `An error occurred while evaluating the X value of trace 1 of plot ${i + 1} (${common.formatMessage(common.formatError(error), false)}).`
-      });
-    }
-
-    let yMain: math.FloatArray = common.EMPTY_FLOAT64_ARRAY;
-
-    try {
-      yMain = evaluateExpression(plot.yValue, modelScope);
-    } catch (error: unknown) {
-      issues.push({
-        type: locApi.IssueType.ERROR,
-        description: `An error occurred while evaluating the Y value of trace 1 of plot ${i + 1} (${common.formatMessage(common.formatError(error), false)}).`
-      });
-    }
-
-    const externalDataMain = externalDataSamples(plot.xValue, plot.yValue);
-    const normalisedMain = externalDataMain ?? normaliseFloat64Arrays(xMain, yMain);
+    const mainTraceData = traceData(plot.xValue, plot.yValue, 1, i + 1);
 
     const traces: PlotTrace[] = [
       {
         traceId: `plot_${i}::trace_0`,
         name: vueCommon.traceName(plot.name, plot.xValue, plot.yValue),
         xValue: plot.xValue,
-        x: normalisedMain.x,
+        x: mainTraceData.x,
         yValue: plot.yValue,
-        y: normalisedMain.y,
-        ...externalDataTraceStyle(externalDataMain !== undefined)
+        y: mainTraceData.y,
+        ...externalDataTraceStyle(mainTraceData.isExternalDataTrace)
       }
     ];
 
@@ -2327,39 +2346,21 @@ const runSimulation = async (currentSimulationGeneration: number): Promise<void>
         continue;
       }
 
-      let xAdditional: math.FloatArray = common.EMPTY_FLOAT64_ARRAY;
-
-      try {
-        xAdditional = evaluateExpression(additionalTrace.xValue, modelScope);
-      } catch (error: unknown) {
-        issues.push({
-          type: locApi.IssueType.ERROR,
-          description: `An error occurred while evaluating the X value of trace ${additionalTraceIndex + 2} of plot ${i + 1} (${common.formatMessage(common.formatError(error), false)}).`
-        });
-      }
-
-      let yAdditional: math.FloatArray = common.EMPTY_FLOAT64_ARRAY;
-
-      try {
-        yAdditional = evaluateExpression(additionalTrace.yValue, modelScope);
-      } catch (error: unknown) {
-        issues.push({
-          type: locApi.IssueType.ERROR,
-          description: `An error occurred while evaluating the Y value of trace ${additionalTraceIndex + 2} of plot ${i + 1} (${common.formatMessage(common.formatError(error), false)}).`
-        });
-      }
-
-      const externalDataAdditional = externalDataSamples(additionalTrace.xValue, additionalTrace.yValue);
-      const normalisedAdditional = externalDataAdditional ?? normaliseFloat64Arrays(xAdditional, yAdditional);
+      const additionalTraceData = traceData(
+        additionalTrace.xValue,
+        additionalTrace.yValue,
+        additionalTraceIndex + 2,
+        i + 1
+      );
 
       traces.push({
         traceId: `plot_${i}::trace_${additionalTraceIndex + 1}`,
         name: vueCommon.traceName(additionalTrace.name, additionalTrace.xValue, additionalTrace.yValue),
         xValue: additionalTrace.xValue,
-        x: normalisedAdditional.x,
+        x: additionalTraceData.x,
         yValue: additionalTrace.yValue,
-        y: normalisedAdditional.y,
-        ...externalDataTraceStyle(externalDataAdditional !== undefined)
+        y: additionalTraceData.y,
+        ...externalDataTraceStyle(additionalTraceData.isExternalDataTrace)
       });
     }
 
