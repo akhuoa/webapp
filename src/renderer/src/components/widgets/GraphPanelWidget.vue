@@ -102,8 +102,11 @@ const themeStyle = vue.computed<Record<string, string>>(() => {
 });
 
 // Context menu, which is ours rather than our plot's (see customContextMenu), but with our plot's items.
-// Note: an item that is checkable (e.g., to make an axis logarithmic) must keep its checked property, even if it is
-//       false, since that is what makes it checkable (see ContextMenuWidget.vue).
+// Note #1: an item that is checkable (e.g., to make an axis logarithmic) must keep its checked property, even if it is
+//          false, since that is what makes it checkable (see ContextMenuWidget.vue).
+// Note #2: an item that is disabled (see ContextMenuAction in @opencor/plot) is disabled in our context menu too, which
+//          means that PrimeVue greys it out, doesn't let it (nor its submenu, if any) be chosen, and skips it when
+//          navigating our context menu using the keyboard.
 
 const contextMenuModel = vue.shallowRef<MenuItem[]>([]);
 
@@ -124,6 +127,7 @@ const menuItems = (items: ContextMenuItem[]): MenuItem[] => {
       label: item.label,
       ...(item.icon ? { icon: `pi pi-${item.icon}` } : {}),
       ...(item.checked !== undefined ? { checked: item.checked } : {}),
+      ...(item.disabled ? { disabled: true } : {}),
       ...(item.command ? { command: item.command } : {}),
       ...(item.items ? { items: menuItems(item.items) } : {})
     };

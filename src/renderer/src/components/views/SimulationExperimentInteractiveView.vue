@@ -755,34 +755,44 @@ const linkedAxisSyncGroup = (group: symbol | undefined): symbol | undefined => {
 };
 
 const plotContextMenuItems = (items: ContextMenuItem[], index: number): ContextMenuItem[] => {
-  // Add a checkable item to the X (or Y) axis submenu of a plot that can be linked to other plots along that axis, so
-  // that the X (or Y) axes of the plots in its group can be linked or unlinked.
+  // Add a checkable item to the X (or Y) axis submenu of a plot, to link or unlink the axes of the plots in its group.
+  // Note #1: the item is always there, so that our context menu always looks the same, but it is disabled if the plot
+  //          isn't in a group along that axis, i.e. if it shares its X (or Y) values with no other plot.
+  // Note #2: the X axis submenu of a plot whose X axis is linked has an item to show (or not) the hover tooltip of the
+  //          other plots of its group (see syncHoverTooltip in @opencor/plot), after a separator, in which case our
+  //          item goes just before it rather than at the end of the submenu after a separator of its own.
 
   const addLinkedItem = (axis: PlotAxisName, syncGroups: (symbol | undefined)[]): void => {
-    const group = syncGroups[index];
+    const axisItems = items.find((item): item is ContextMenuAction => 'id' in item && item.id === `${axis}Axis`)?.items;
 
-    if (!group) {
+    if (!axisItems) {
       return;
     }
 
-    const axisItem = items.find((item): item is ContextMenuAction => 'id' in item && item.id === `${axis}Axis`);
-
-    axisItem?.items?.push(
-      {
-        separator: true
-      },
-      {
-        label: 'Linked',
-        checked: !unlinkedAxisSyncGroups.has(group),
-        command: () => {
-          if (unlinkedAxisSyncGroups.has(group)) {
-            unlinkedAxisSyncGroups.delete(group);
-          } else {
-            unlinkedAxisSyncGroups.add(group);
+    const group = syncGroups[index];
+    const linkedItem: ContextMenuAction = {
+      label: 'Linked',
+      checked: !!group && !unlinkedAxisSyncGroups.has(group),
+      disabled: !group,
+      ...(group
+        ? {
+            command: () => {
+              if (unlinkedAxisSyncGroups.has(group)) {
+                unlinkedAxisSyncGroups.delete(group);
+              } else {
+                unlinkedAxisSyncGroups.add(group);
+              }
+            }
           }
-        }
-      }
-    );
+        : {})
+    };
+    const syncHoverTooltipIndex = axisItems.findIndex((item) => 'id' in item && item.id === 'syncHoverTooltip');
+
+    if (syncHoverTooltipIndex === -1) {
+      axisItems.push({ separator: true }, linkedItem);
+    } else {
+      axisItems.splice(syncHoverTooltipIndex, 0, linkedItem);
+    }
   };
 
   addLinkedItem('x', plotsXAxisSyncGroups.value);
