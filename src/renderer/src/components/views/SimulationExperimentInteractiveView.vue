@@ -1933,10 +1933,18 @@ const runSimulation = async (currentSimulationGeneration: number): Promise<void>
   };
 
   // Interpolate any external data at the VOI values of our simulation and add the interpolated values to our scope.
-  // Note: we also keep track of the VOI values and data series of our external data, so that a trace that uses some
-  //       external data can be plotted at the points of that external data (see externalDataSamples()).
+  // Note #1: we also keep track of the VOI values and data series of our external data, so that a trace that uses some
+  //          external data can be plotted at the points of that external data (see externalDataSamples()).
+  // Note #2: with the WASM version of libOpenCOR, the VOI values are a view of the WASM heap, so we copy them, like we
+  //          do for the simulation data (see simulationDataValue()). The WASM heap is currently a SharedArrayBuffer, so
+  //          the view doesn't get detached when the WASM heap grows, but it would (resulting in all-NaN traces) if
+  //          libOpenCOR was ever built without shared memory. With the C++ version of libOpenCOR, we own a copy.
 
-  const simulationVoi = instanceTask ? instanceTask.voi() : common.EMPTY_FLOAT64_ARRAY;
+  const simulationVoi = instanceTask
+    ? locApi.cppVersion()
+      ? instanceTask.voi()
+      : new Float64Array(instanceTask.voi())
+    : common.EMPTY_FLOAT64_ARRAY;
   const externalDataIdToSamples = new Map<string, ExternalDataSamples>();
 
   // A helper function to mask (i.e. set to NaN) the values of some external data whose VOI values are outside the VOI
