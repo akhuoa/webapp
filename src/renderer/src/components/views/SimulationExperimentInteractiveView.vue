@@ -707,17 +707,22 @@ const plotsAxisSyncGroups = (axis: PlotAxisName): (symbol | undefined)[] => {
   const plots = actualUiJson.value.output.plots;
   const oldGroups = axisSyncGroups[axis];
   const groups = new Map<string, symbol>();
-  const plotValue = (plot: locApi.UiJsonOutputPlot): string => {
+  const plotValue = (plot: locApi.UiJsonOutputPlot): string | undefined => {
     const values = new Set<string>();
 
     // Note: our UI JSON may be invalid (see uiJsonIssues below), so a trace may have no X (or Y) value or a non-string
-    //       one, which we treat as an empty one rather than break our view before its issues can be shown.
+    //       one. Rather than break our view before its issues can be shown, we then don't put that plot in any group,
+    //       so that it doesn't get linked to another plot with such a trace as if they had the same X (or Y) values.
 
     for (const trace of [plot, ...(plot.additionalTraces ?? [])]) {
       if (trace) {
         const value: unknown = axis === 'x' ? trace.xValue : trace.yValue;
 
-        values.add(typeof value === 'string' ? math.canonicalExpression(value) : '');
+        if (typeof value !== 'string') {
+          return undefined;
+        }
+
+        values.add(math.canonicalExpression(value));
       }
     }
 
@@ -726,21 +731,17 @@ const plotsAxisSyncGroups = (axis: PlotAxisName): (symbol | undefined)[] => {
   const valueCounts = new Map<string, number>();
 
   for (const plot of plots) {
-    if (plot) {
-      const value = plotValue(plot);
+    const value = plot ? plotValue(plot) : undefined;
 
+    if (value !== undefined) {
       valueCounts.set(value, (valueCounts.get(value) ?? 0) + 1);
     }
   }
 
   const res = plots.map((plot) => {
-    if (!plot) {
-      return undefined;
-    }
+    const value = plot ? plotValue(plot) : undefined;
 
-    const value = plotValue(plot);
-
-    if ((valueCounts.get(value) ?? 0) < 2) {
+    if (value === undefined || (valueCounts.get(value) ?? 0) < 2) {
       return undefined;
     }
 
