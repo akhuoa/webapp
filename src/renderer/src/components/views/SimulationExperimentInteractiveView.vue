@@ -1995,12 +1995,17 @@ const runSimulation = async (currentSimulationGeneration: number): Promise<void>
   //          do for the simulation data (see simulationDataValue()). The WASM heap is currently a SharedArrayBuffer, so
   //          the view doesn't get detached when the WASM heap grows, but it would (resulting in all-NaN traces) if
   //          libOpenCOR was ever built without shared memory. With the C++ version of libOpenCOR, we own a copy.
+  // Note #3: we only retrieve the VOI values of our simulation if we have some external data since they are not needed
+  //          otherwise and retrieving them means copying them (see Note #2 above), which is costly for a simulation
+  //          that has a lot of data points, all the more so since our simulation is run every time one of our
+  //          simulation inputs changes.
 
-  const simulationVoi = instanceTask
-    ? locApi.cppVersion()
-      ? instanceTask.voi()
-      : new Float64Array(instanceTask.voi())
-    : common.EMPTY_FLOAT64_ARRAY;
+  const simulationVoi =
+    instanceTask && actualUiJson.value.output.externalData?.length
+      ? locApi.cppVersion()
+        ? instanceTask.voi()
+        : new Float64Array(instanceTask.voi())
+      : common.EMPTY_FLOAT64_ARRAY;
   const externalDataIdToSamples = new Map<string, ExternalDataSamples>();
 
   // A helper function to mask (i.e. set to NaN) the values of some external data whose VOI values are outside the VOI
