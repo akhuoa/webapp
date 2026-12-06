@@ -317,6 +317,7 @@ interface ExternalDataValues {
 interface ExternalDataSamples {
   voi: math.FloatArray;
   values: Record<string, math.FloatArray>;
+  nbOfUnmaskedSamples: number;
 }
 
 const props = defineProps<{
@@ -1994,26 +1995,41 @@ const runSimulation = async (currentSimulationGeneration: number): Promise<void>
   const simulationVoiMax = Math.max(simulationVoiFirst, simulationVoiLast);
   const simulationVoiTolerance = voiTolerance(simulationVoiMin, simulationVoiMax);
 
+  const isWithinSimulationVoiRange = (voiValue: number | undefined): boolean => {
+    // Note #1: a VOI value that is within tolerance of the VOI range of our simulation (see voiTolerance()) is
+    //          considered to be within that range, so that a measurement taken exactly at the starting or ending point
+    //          of our simulation is still plotted.
+    // Note #2: a comparison with NaN is always false, so a missing or NaN VOI value (or an empty simulation VOI) is
+    //          considered to be outside that range.
+
+    return (
+      voiValue !== undefined &&
+      voiValue >= simulationVoiMin - simulationVoiTolerance &&
+      voiValue <= simulationVoiMax + simulationVoiTolerance
+    );
+  };
+
   const maskedExternalDataValues = (voi: math.FloatArray, values: math.FloatArray): math.FloatArray => {
     const res = new Float64Array(values);
 
     for (let i = 0; i < res.length; ++i) {
-      const voiValue = voi[i];
-
-      // Note #1: a VOI value that is within tolerance of the VOI range of our simulation (see voiTolerance()) doesn't
-      //          mask the corresponding value, so that a measurement taken exactly at the starting or ending point of
-      //          our simulation is still plotted.
-      // Note #2: a comparison with NaN is always false, so a missing or NaN VOI value (or an empty simulation VOI)
-      //          masks the corresponding value.
-
-      if (
-        !(
-          voiValue !== undefined &&
-          voiValue >= simulationVoiMin - simulationVoiTolerance &&
-          voiValue <= simulationVoiMax + simulationVoiTolerance
-        )
-      ) {
+      if (!isWithinSimulationVoiRange(voi[i])) {
         res[i] = Number.NaN;
+      }
+    }
+
+    return res;
+  };
+
+  // A helper function to get the number of samples of some external data that are not masked (see
+  // maskedExternalDataValues()), i.e. whose VOI value is within the VOI range of our simulation.
+
+  const nbOfUnmaskedExternalDataSamples = (voi: math.FloatArray): number => {
+    let res = 0;
+
+    for (let i = 0; i < voi.length; ++i) {
+      if (isWithinSimulationVoiRange(voi[i])) {
+        ++res;
       }
     }
 
@@ -2044,7 +2060,8 @@ const runSimulation = async (currentSimulationGeneration: number): Promise<void>
 
         const samples: ExternalDataSamples = {
           voi: externalDataItemVoi,
-          values: Object.create(null)
+          values: Object.create(null),
+          nbOfUnmaskedSamples: nbOfUnmaskedExternalDataSamples(externalDataItemVoi)
         };
 
         for (const dataItem of externalDataItem.data) {
@@ -2180,11 +2197,15 @@ const runSimulation = async (currentSimulationGeneration: number): Promise<void>
   // would look like many more points than were actually measured.
   // Note #1: a trace that uses the external data of several files is not evaluated at the points of any of them (since
   //          those files may have different VOI values), so it is plotted as a line, like any other trace.
-  // Note #2: the values of our model are interpolated at most once for a given external data file.
-  // Note #3: should an expression fail to be evaluated at the points of some external data, then its trace is plotted
+  // Note #2: a trace that uses some external data that has fewer than two samples within the VOI range of our
+  //          simulation (e.g., a simulation that is shorter than the sampling interval of that external data) is not
+  //          evaluated at the points of that external data either (since it would otherwise be plotted using one
+  //          marker, if any), so it is plotted as a line, like any other trace.
+  // Note #3: the values of our model are interpolated at most once for a given external data file.
+  // Note #4: should an expression fail to be evaluated at the points of some external data, then its trace is plotted
   //          as a line, like any other trace, since it is then evaluated at the VOI values of our simulation, which
   //          reports any issue with it (see traceData()).
-  // Note #4: a trace gets the same values at the points of some external data as at the VOI values of our simulation
+  // Note #5: a trace gets the same values at the points of some external data as at the VOI values of our simulation
   //          only because all the functions that an expression can use are element-wise (see ALLOWED_FUNCTIONS in
   //          math.ts), e.g., max(V) fails while max(V, d1) works.
 
@@ -2209,7 +2230,7 @@ const runSimulation = async (currentSimulationGeneration: number): Promise<void>
       }
     }
 
-    if (!samples) {
+    if (!samples || samples.nbOfUnmaskedSamples < 2) {
       return undefined;
     }
 
