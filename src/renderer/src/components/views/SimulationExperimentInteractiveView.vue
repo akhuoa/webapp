@@ -1613,14 +1613,29 @@ const externalDataValues = (voi: math.FloatArray, externalDataMapping: ExternalD
     //       by zero just in case.
   }
 
-  let isVoiIncreasing = true;
+  // Determine whether our VOI values are increasing, in which case we can use a sweep rather than a binary search.
+  // Note: a comparison with NaN is always false, so we compare a VOI value with the last VOI value that wasn't NaN
+  //       rather than with the previous one. Otherwise, some VOI values that go backwards right after a NaN value
+  //       (e.g., the VOI values of some external data that consists of several sweeps separated by a NaN value) would
+  //       be considered as increasing, and our sweep (which only ever moves forwards) would then use the wrong segment.
 
-  for (let i = 1; i < voiLength; ++i) {
-    if ((voi[i] as number) < (voi[i - 1] as number)) {
+  let isVoiIncreasing = true;
+  let lastVoiValue = Number.NEGATIVE_INFINITY;
+
+  for (let i = 0; i < voiLength; ++i) {
+    const voiValue = voi[i] as number;
+
+    if (Number.isNaN(voiValue)) {
+      continue;
+    }
+
+    if (voiValue < lastVoiValue) {
       isVoiIncreasing = false;
 
       break;
     }
+
+    lastVoiValue = voiValue;
   }
 
   const xFirst = normalisedX[0] as number;
