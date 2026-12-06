@@ -1571,10 +1571,18 @@ const externalDataValues = (voi: math.FloatArray, externalDataMapping: ExternalD
     normalisedX = x;
     normalisedY = y;
   } else {
-    const sortedIndices = new Array<number>(inputLength);
+    // Note: we ignore the input data whose X value is not finite (e.g., the VOI value of some external data whose VOI
+    //       expression results in NaN for it, such as sqrt(voi) for a negative VOI value). Indeed, a comparison with
+    //       NaN is always false, so our input data would otherwise not be properly sorted, which means that we would
+    //       interpolate using the wrong segments, if at all (i.e. if our first or last X value was to end up being
+    //       NaN).
+
+    const sortedIndices: number[] = [];
 
     for (let i = 0; i < inputLength; ++i) {
-      sortedIndices[i] = i;
+      if (Number.isFinite(x[i])) {
+        sortedIndices.push(i);
+      }
     }
 
     sortedIndices.sort((index1, index2) => {
