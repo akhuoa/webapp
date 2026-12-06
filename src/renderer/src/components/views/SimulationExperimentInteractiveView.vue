@@ -2233,10 +2233,11 @@ const runSimulation = async (currentSimulationGeneration: number): Promise<void>
   // would look like many more points than were actually measured.
   // Note #1: a trace that uses the external data of several files is not evaluated at the points of any of them (since
   //          those files may have different VOI values), so it is plotted as a line, like any other trace.
-  // Note #2: a trace that uses some external data that has fewer than two samples within the VOI range of our
-  //          simulation (e.g., a simulation that is shorter than the sampling interval of that external data) is not
-  //          evaluated at the points of that external data either (since it would otherwise be plotted using one
-  //          marker, if any), so it is plotted as a line, like any other trace.
+  // Note #2: a trace that would have fewer than two points, be it because the external data that it uses has fewer than
+  //          two samples within the VOI range of our simulation (e.g., a simulation that is shorter than the sampling
+  //          interval of that external data) or because its X or Y value is not finite at the other samples (e.g.,
+  //          sqrt(d1) where d1 is negative), is not evaluated at the points of that external data either (since it
+  //          would otherwise be plotted using one marker, if any), so it is plotted as a line, like any other trace.
   // Note #3: the values of our model are interpolated at most once for a given external data file.
   // Note #4: should an expression fail to be evaluated at the points of some external data, then its trace is plotted
   //          as a line, like any other trace, since it is then evaluated at the VOI values of our simulation, which
@@ -2316,7 +2317,19 @@ const runSimulation = async (currentSimulationGeneration: number): Promise<void>
     }
 
     try {
-      return normaliseFloat64Arrays(evaluateExpression(xValue, scope), evaluateExpression(yValue, scope));
+      const res = normaliseFloat64Arrays(evaluateExpression(xValue, scope), evaluateExpression(yValue, scope));
+
+      // Make sure that we have at least two points to plot (see Note #2 above).
+
+      let nbOfPoints = 0;
+
+      for (let i = 0; i < res.x.length && nbOfPoints < 2; ++i) {
+        if (Number.isFinite(res.x[i]) && Number.isFinite(res.y[i])) {
+          ++nbOfPoints;
+        }
+      }
+
+      return nbOfPoints < 2 ? undefined : res;
     } catch {
       return undefined;
     }
