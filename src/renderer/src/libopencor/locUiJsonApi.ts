@@ -1188,6 +1188,15 @@ export const validateUiJson = (uiJson: UiJson | undefined, options?: ValidateUiJ
         return;
       }
 
+      // Note: a blank value (i.e. one that only consists of whitespace) is not empty as far as our schema is concerned,
+      //       and Math.js can parse it (as an expression without a value), so we must check for it ourselves.
+
+      if (!value.trim()) {
+        res.push(uiJsonIssue(`a trace ${axisLabel} must not be empty.`, path));
+
+        return;
+      }
+
       try {
         dependencies._mathJs.parse(value);
       } catch (error: unknown) {

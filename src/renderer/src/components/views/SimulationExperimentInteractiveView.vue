@@ -711,15 +711,16 @@ const plotsAxisSyncGroups = (axis: PlotAxisName): (symbol | undefined)[] => {
   const plotValue = (plot: locApi.UiJsonOutputPlot): string | undefined => {
     const values = new Set<string>();
 
-    // Note: our UI JSON may be invalid (see uiJsonIssues below), so a trace may have no X (or Y) value or a non-string
-    //       one. Rather than break our view before its issues can be shown, we then don't put that plot in any group,
-    //       so that it doesn't get linked to another plot with such a trace as if they had the same X (or Y) values.
+    // Note: our UI JSON may be invalid (see uiJsonIssues below), so a trace may have no X (or Y) value, a non-string
+    //       one, or a blank one (which has a canonical form, i.e. "undefined", even though it is not an expression).
+    //       Rather than break our view before its issues can be shown, we then don't put that plot in any group, so
+    //       that it doesn't get linked to another plot with such a trace as if they had the same X (or Y) values.
 
     for (const trace of [plot, ...(plot.additionalTraces ?? [])]) {
       if (trace) {
         const value: unknown = axis === 'x' ? trace.xValue : trace.yValue;
 
-        if (typeof value !== 'string') {
+        if (typeof value !== 'string' || !value.trim()) {
           return undefined;
         }
 
