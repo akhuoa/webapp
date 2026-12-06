@@ -2045,6 +2045,20 @@ const runSimulation = async (currentSimulationGeneration: number): Promise<void>
         const externalDataItemVoi =
           !voiExpression || voiExpression === 'voi' ? voiValues : evaluateExpression(voiExpression, { voi: voiValues });
 
+        // Make sure that we have one VOI value per data point, which is not the case if the VOI expression doesn't use
+        // the VOI values of the external data file (e.g., 1000 rather than 1000*voi), in which case it results in one
+        // VOI value. We would otherwise mask all but the first data point (see maskedExternalDataValues()), and that
+        // without reporting anything.
+
+        if (externalDataItemVoi.length !== voiValues.length) {
+          issues.push({
+            type: locApi.IssueType.ERROR,
+            description: `The VOI expression '${externalDataItem.voiExpression}' of an external data file must result in one VOI value per data point (i.e. ${voiValues.length}, not ${externalDataItemVoi.length}).`
+          });
+
+          continue;
+        }
+
         const requiredSeriesNames = new Set<string>();
 
         for (const dataItem of externalDataItem.data) {
