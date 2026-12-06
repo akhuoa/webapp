@@ -694,19 +694,24 @@ const plotsXAxisAlignGroup = Symbol('plotsXAxisAlignGroup');
 // Note #3: a group is kept for as long as some plots share its X (or Y) values, so that a plot doesn't leave and join
 //          its group again whenever our groups are recomputed (e.g., when our settings get changed), but it is
 //          forgotten (incl. whether it was unlinked) once they don't, so that we don't keep track of all the X (or Y)
-//          values that some plots have ever shared.
+//          values that some plots have ever shared. To this end, our groups are computed from our previous ones, which
+//          Vue gives to the getter of a computed property, so that this getter has no side effects.
 // Note #4: X (or Y) values are compared using their canonical form (see canonicalExpression() in math.ts), so that
 //          plots whose X (or Y) values are written differently but mean the same thing (e.g., 2*t and 2 * t) are in the
 //          same group.
 
 type PlotAxisName = 'x' | 'y';
 
-const unlinkedAxisSyncGroups = vue.reactive(new Set<symbol>());
-const axisSyncGroups: Record<PlotAxisName, Map<string, symbol>> = { x: new Map(), y: new Map() };
+interface AxisSyncGroups {
+  groups: Map<string, symbol>;
+  plotsGroups: (symbol | undefined)[];
+}
 
-const plotsAxisSyncGroups = (axis: PlotAxisName): (symbol | undefined)[] => {
+const unlinkedAxisSyncGroups = vue.reactive(new Set<symbol>());
+
+const axisSyncGroups = (axis: PlotAxisName, oldAxisSyncGroups: AxisSyncGroups | undefined): AxisSyncGroups => {
   const plots = actualUiJson.value.output.plots;
-  const oldGroups = axisSyncGroups[axis];
+  const oldGroups = oldAxisSyncGroups?.groups;
   const groups = new Map<string, symbol>();
   const plotValue = (plot: locApi.UiJsonOutputPlot): string | undefined => {
     const values = new Set<string>();
@@ -740,32 +745,32 @@ const plotsAxisSyncGroups = (axis: PlotAxisName): (symbol | undefined)[] => {
     }
   }
 
-  const res = plots.map((plot) => {
+  const plotsGroups = plots.map((plot) => {
     const value = plot ? plotValue(plot) : undefined;
 
     if (value === undefined || (valueCounts.get(value) ?? 0) < 2) {
       return undefined;
     }
 
-    const group = groups.get(value) ?? oldGroups.get(value) ?? Symbol(`${axis}AxisSyncGroup::${value}`);
+    const group = groups.get(value) ?? oldGroups?.get(value) ?? Symbol(`${axis}AxisSyncGroup::${value}`);
 
     groups.set(value, group);
 
     return group;
   });
 
-  axisSyncGroups[axis] = groups;
-
-  return res;
+  return { groups, plotsGroups };
 };
 
-const plotsXAxisSyncGroups = vue.computed<(symbol | undefined)[]>(() => plotsAxisSyncGroups('x'));
-const plotsYAxisSyncGroups = vue.computed<(symbol | undefined)[]>(() => plotsAxisSyncGroups('y'));
+const xAxisSyncGroups = vue.computed<AxisSyncGroups>((oldXAxisSyncGroups) => axisSyncGroups('x', oldXAxisSyncGroups));
+const yAxisSyncGroups = vue.computed<AxisSyncGroups>((oldYAxisSyncGroups) => axisSyncGroups('y', oldYAxisSyncGroups));
+const plotsXAxisSyncGroups = vue.computed<(symbol | undefined)[]>(() => xAxisSyncGroups.value.plotsGroups);
+const plotsYAxisSyncGroups = vue.computed<(symbol | undefined)[]>(() => yAxisSyncGroups.value.plotsGroups);
 
 // Forget about the unlinked groups that are no longer used (see Note #3 above).
 
-vue.watch([plotsXAxisSyncGroups, plotsYAxisSyncGroups], ([xAxisSyncGroups, yAxisSyncGroups]) => {
-  const usedAxisSyncGroups = new Set([...xAxisSyncGroups, ...yAxisSyncGroups]);
+vue.watch([plotsXAxisSyncGroups, plotsYAxisSyncGroups], ([newPlotsXAxisSyncGroups, newPlotsYAxisSyncGroups]) => {
+  const usedAxisSyncGroups = new Set([...newPlotsXAxisSyncGroups, ...newPlotsYAxisSyncGroups]);
 
   for (const group of unlinkedAxisSyncGroups) {
     if (!usedAxisSyncGroups.has(group)) {
