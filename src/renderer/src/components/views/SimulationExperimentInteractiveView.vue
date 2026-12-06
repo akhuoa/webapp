@@ -1554,10 +1554,13 @@ const externalDataValues = (voi: math.FloatArray, externalDataMapping: ExternalD
     return res;
   }
 
-  // Determine whether we can use the input data as is (i.e. strictly increasing X values) for interpolation or whether
-  // we need to normalise it first (i.e. sort and deduplicate the input data before interpolation).
+  // Determine whether we can use the input data as is (i.e. finite and strictly increasing X values) for interpolation
+  // or whether we need to normalise it first (i.e. filter, sort and deduplicate the input data before interpolation).
+  // Note: strictly increasing X values can only be infinite at their ends (i.e. a first X value of -Infinity and/or a
+  //       last X value of +Infinity) and cannot be NaN (since a comparison with NaN is always false), hence we only
+  //       need to check that the first and last X values are finite.
 
-  let useInputAsIs = true;
+  let useInputAsIs = Number.isFinite(x[0]) && Number.isFinite(x[inputLength - 1]);
 
   for (let i = 1; i < inputLength && useInputAsIs; ++i) {
     useInputAsIs = (x[i] as number) > (x[i - 1] as number);
@@ -1571,11 +1574,16 @@ const externalDataValues = (voi: math.FloatArray, externalDataMapping: ExternalD
     normalisedX = x;
     normalisedY = y;
   } else {
-    // Note: we ignore the input data whose X value is not finite (e.g., the VOI value of some external data whose VOI
-    //       expression results in NaN for it, such as sqrt(voi) for a negative VOI value). Indeed, a comparison with
-    //       NaN is always false, so our input data would otherwise not be properly sorted, which means that we would
-    //       interpolate using the wrong segments, if at all (i.e. if our first or last X value was to end up being
-    //       NaN).
+    // Note #1: we ignore the input data whose X value is NaN (e.g., the VOI value of some external data whose VOI
+    //          expression results in NaN for it, such as sqrt(voi) for a negative VOI value). Indeed, a comparison with
+    //          NaN is always false, so our input data would otherwise not be properly sorted, which means that we would
+    //          interpolate using the wrong segments, if at all (i.e. if our first or last X value was to end up being
+    //          NaN).
+    // Note #2: we also ignore the input data whose X value is infinite (e.g., the VOI value of some external data whose
+    //          VOI expression results in -Infinity for it, such as log(voi) for a VOI value of zero). Indeed, our
+    //          tolerance would otherwise be infinite (see voiTolerance()), which means that every VOI value would be
+    //          considered to be within the VOI range of our input data and therefore be clamped to it, i.e. our input
+    //          data would be extrapolated beyond its first or last finite X value rather than result in NaN there.
 
     const sortedIndices: number[] = [];
 
