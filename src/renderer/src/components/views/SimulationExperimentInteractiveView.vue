@@ -1521,11 +1521,19 @@ vue.watch(
 // A helper function to determine the tolerance to use when checking whether a VOI value is within a VOI range, so that
 // a VOI value that is only a few ULPs off a bound of that range (e.g., the last VOI value of our simulation, if it is
 // computed from a fractional point interval) is considered to be on that bound.
+// Note: our tolerance is relative to the span of that range rather than to the magnitude of its bounds. Otherwise, it
+//       would be much more than a few ULPs for a VOI range that is far from zero (e.g., about 1.7 s for a VOI that is
+//       an epoch timestamp in seconds). However, a ULP of a bound may be bigger than a tolerance that is relative to a
+//       span that is very small compared to the magnitude of its bounds, hence our tolerance is at least a few ULPs.
 
 const VOI_RELATIVE_TOLERANCE = 1e-9;
+const VOI_ULPS_TOLERANCE = 4;
 
 const voiTolerance = (min: number, max: number): number => {
-  return VOI_RELATIVE_TOLERANCE * Math.max(Math.abs(min), Math.abs(max), max - min);
+  return Math.max(
+    VOI_RELATIVE_TOLERANCE * (max - min),
+    VOI_ULPS_TOLERANCE * Number.EPSILON * Math.max(Math.abs(min), Math.abs(max))
+  );
 };
 
 // A helper function to interpolate external data values at the VOI values of our simulation.
