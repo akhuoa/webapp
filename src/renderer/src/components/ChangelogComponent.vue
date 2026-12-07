@@ -11,7 +11,14 @@
           <span class="change-type" :class="`change-type-${change.type}`" role="img" v-hint="CHANGE_TYPE_LABELS[change.type]">
             <i :class="`pi ${CHANGE_TYPE_ICONS[change.type]}`" />
           </span>
-          <span class="changelog-change-description">{{ change.description }}</span>
+          <span class="changelog-change-description">
+            <template v-for="(part, partIndex) in changelogDescriptionParts(change.description)" :key="partIndex">
+              <code v-if="part.type === 'code'">{{ part.text }}</code>
+              <strong v-else-if="part.type === 'bold'">{{ part.text }}</strong>
+              <em v-else-if="part.type === 'italic'">{{ part.text }}</em>
+              <template v-else>{{ part.text }}</template>
+            </template>
+          </span>
         </li>
       </ul>
     </section>
@@ -21,6 +28,7 @@
 <script setup lang="ts">
 import type { OpenCORChangelogEntry, OpenCORChangelogChangeType } from '../../index';
 
+import { changelogDescriptionParts } from '../common/changelog';
 import { vHint } from '../common/hint';
 import { currentVersion } from '../common/version';
 
@@ -148,12 +156,38 @@ const releaseDate = (version: string): string => {
 }
 
 /**
- * Note: our description has the same line height as the height of our change type, so that they are aligned.
+ * Note #1: our description has the same line height as the height of our change type, so that they are aligned.
+ * Note #2: our description is slightly softer than our bold text, which would otherwise hardly stand out since our text
+ *          is already almost as dark (or as light, in dark mode) as it can be. Its contrast is still well above the 4.5:1
+ *          that WCAG AA requires (i.e. about 5.7:1 in light mode and 11.6:1 in dark mode).
  */
 
 .changelog-change-description {
   min-width: 0;
+  color: color-mix(in srgb, var(--p-text-color) 80%, var(--p-content-background));
   line-height: 1.375rem;
+}
+
+.changelog-change-description strong {
+  color: var(--p-text-color);
+  font-weight: 700;
+}
+
+/**
+ * Note: our code is slightly smaller than our text since a monospace font looks bigger than a proportional one, it has
+ *       a background, so that it stands out from our text (e.g., the name of a package or a file), and it doesn't
+ *       change the height of the line that it is on.
+ */
+
+.changelog-change-description code {
+  padding: 0.0625rem 0.3125rem;
+  border: 1px solid var(--p-content-border-color);
+  border-radius: 0.25rem;
+  background-color: color-mix(in srgb, var(--p-text-color) 6%, transparent);
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 0.875em;
+  line-height: 1;
+  overflow-wrap: anywhere;
 }
 
 .change-type {

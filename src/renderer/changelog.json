@@ -4,7 +4,7 @@
     "changes": [
       {
         "type": "added",
-        "description": "In the Interactive Simulation Experiment view, the X and Y axes of the graph panels that plot the same values are now linked, i.e. zooming or panning one graph panel also zooms or pans the others, and hovering one graph panel also shows its hover tooltip in the others. Linked axes can be unlinked using the new Linked item of the X axis and Y axis submenus of the context menu of a graph panel."
+        "description": "In the **Interactive Simulation Experiment** view, the X and Y axes of the graph panels that plot the same values are now linked, i.e. zooming or panning one graph panel also zooms or pans the others, and hovering one graph panel also shows its hover tooltip in the others. Linked axes can be unlinked using the new **Linked** item of the **X axis** and **Y axis** submenus of the context menu of a graph panel."
       },
       {
         "type": "added",
@@ -12,11 +12,11 @@
       },
       {
         "type": "improved",
-        "description": "In the Interactive Simulation Experiment view, external data is now plotted as markers at its own sample points rather than as a line at the simulation's points, and only within the simulation's range (unless fewer than two of its points are within that range, in which case it is plotted as a line)."
+        "description": "In the **Interactive Simulation Experiment** view, external data is now plotted as markers at its own sample points rather than as a line at the simulation's points, and only within the simulation's range (unless fewer than two of its points are within that range, in which case it is plotted as a line)."
       },
       {
         "type": "improved",
-        "description": "In the Interactive Simulation Experiment view, the X axes of the graph panels now always line up, and an external data file that is not used by any graph panel is now ignored."
+        "description": "In the **Interactive Simulation Experiment** view, the X axes of the graph panels now always line up, and an external data file that is not used by any graph panel is now ignored."
       },
       {
         "type": "improved",
@@ -28,11 +28,11 @@
       },
       {
         "type": "fixed",
-        "description": "In the Interactive Simulation Experiment view, a blank X or Y value, a simulation or external data ID that is the name of a function or a constant (e.g., sin), and a VOI expression that doesn't result in one VOI value per data point of some external data are now reported as issues, and an invalid UI JSON file whose traces have no X or Y value no longer breaks the view."
+        "description": "In the **Interactive Simulation Experiment** view, a blank X or Y value, a simulation or external data ID that is the name of a function or a constant (e.g., `sin`), and a VOI expression that doesn't result in one VOI value per data point of some external data are now reported as issues, and an invalid UI JSON file whose traces have no X or Y value no longer breaks the view."
       },
       {
         "type": "fixed",
-        "description": "In the Interactive Simulation Experiment view, external data whose VOI has some non-finite values (e.g., NaN or infinity) or is only slightly off the simulation's range is now correctly plotted."
+        "description": "In the **Interactive Simulation Experiment** view, external data whose VOI has some non-finite values (e.g., `NaN` or infinity) or is only slightly off the simulation's range is now correctly plotted."
       }
     ]
   },
@@ -67,11 +67,11 @@
       },
       {
         "type": "added",
-        "description": "An Initial point field, which is separate from the Starting point field, a delay wheel, and Reset simulation settings and Clear simulation data buttons in the Standard Simulation Experiment view."
+        "description": "An **Initial point** field, which is separate from the **Starting point** field, a delay wheel, and **Reset simulation settings** and **Clear simulation data** buttons in the **Standard Simulation Experiment** view."
       },
       {
         "type": "added",
-        "description": "The progress and status of slow simulation runs in the Interactive Simulation Experiment view, as well as the ability to stop them."
+        "description": "The progress and status of slow simulation runs in the **Interactive Simulation Experiment** view, as well as the ability to stop them."
       },
       {
         "type": "added",
@@ -79,11 +79,11 @@
       },
       {
         "type": "added",
-        "description": "A keyboard shortcut (Ctrl+Alt+M) to access the main menu in OpenCOR's Web app."
+        "description": "A keyboard shortcut (`Ctrl+Alt+M`) to access the main menu in OpenCOR's Web app."
       },
       {
         "type": "added",
-        "description": "A Window menu on macOS and mnemonics for the main menu on Windows and Linux."
+        "description": "A **Window** menu on macOS and mnemonics for the main menu on Windows and Linux."
       },
       {
         "type": "added",
@@ -91,13 +91,13 @@
       },
       {
         "type": "added",
-        "description": "Remote CellDL files can now be opened using File|Open Location in OpenCOR's Web app."
+        "description": "Remote CellDL files can now be opened using **File|Open Location** in OpenCOR's Web app."
       },
       { "type": "improved", "description": "Upgraded libOpenCOR to version 1.20261125.0." },
       { "type": "improved", "description": "Upgraded the CellDL Editor to version 0.20261126." },
       {
         "type": "improved",
-        "description": "Graph panels now use OpenCOR's own plotting library (`@opencor/plot`), and live simulation runs are now plotted every frame in the Standard Simulation Experiment view, with the last point of each trace highlighted."
+        "description": "Graph panels now use OpenCOR's own plotting library (`@opencor/plot`), and live simulation runs are now plotted every frame in the **Standard Simulation Experiment** view, with the last point of each trace highlighted."
       },
       {
         "type": "improved",
@@ -105,7 +105,7 @@
       },
       {
         "type": "improved",
-        "description": "The Simulation Settings dialog now shows which fields and sections have issues, reports clearer issues, keeps the URL imports cancellable, and asks before discarding changes."
+        "description": "The **Simulation Settings** dialog now shows which fields and sections have issues, reports clearer issues, keeps the URL imports cancellable, and asks before discarding changes."
       },
       {
         "type": "improved",
@@ -133,7 +133,7 @@
       },
       {
         "type": "improved",
-        "description": "The tab bar and the menu bar now scroll horizontally rather than using a hamburger menu, File|Reopen shows shorter paths, and switching file tabs no longer flashes and shows the first/last file tab in full."
+        "description": "The tab bar and the menu bar now scroll horizontally rather than using a hamburger menu, **File|Reopen** shows shorter paths, and switching file tabs no longer flashes and shows the first/last file tab in full."
       },
       {
         "type": "improved",
@@ -141,10 +141,10 @@
       },
       { "type": "improved", "description": "Numbers and unit labels are now formatted the same way everywhere." },
       { "type": "improved", "description": "Switching between light and dark mode no longer uses a transition." },
-      { "type": "improved", "description": "\"OMEX file\" is now used rather than \"COMBINE archive\" throughout." },
+      { "type": "improved", "description": "*OMEX file* is now used rather than *COMBINE archive* throughout." },
       {
         "type": "improved",
-        "description": "Better performance (e.g., the console of the Standard Simulation Experiment view is now capped)."
+        "description": "Better performance (e.g., the console of the **Standard Simulation Experiment** view is now capped)."
       },
       {
         "type": "improved",
@@ -160,31 +160,31 @@
       },
       {
         "type": "fixed",
-        "description": "A file saved using File|Save As over another open file can now still be saved."
+        "description": "A file saved using **File|Save As** over another open file can now still be saved."
       },
       { "type": "fixed", "description": "The model of an exported OMEX file now refers to the CellML file in it." },
       {
         "type": "fixed",
-        "description": "Issues no longer flicker in the Interactive Simulation Experiment view, and runs that fail to start, issues with exporting an OMEX file, and, in simulation-only mode, the issues of a failed run are now reported."
+        "description": "Issues no longer flicker in the **Interactive Simulation Experiment** view, and runs that fail to start, issues with exporting an OMEX file, and, in simulation-only mode, the issues of a failed run are now reported."
       },
       {
         "type": "fixed",
-        "description": "An opencor:// link that opens several files now accepts a lowercase separator (%7c) and no longer splits a URL that contains an encoded \"|\"."
+        "description": "An `opencor://` link that opens several files now accepts a lowercase separator (`%7c`) and no longer splits a URL that contains an encoded `|`."
       },
       {
         "type": "fixed",
-        "description": "Numbers that are too large (in magnitude) to be represented (e.g., 1e999) are now rejected."
+        "description": "Numbers that are too large (in magnitude) to be represented (e.g., `1e999`) are now rejected."
       },
       { "type": "fixed", "description": "Empty external CSV data is now reported as an issue." },
       { "type": "fixed", "description": "An empty trace name now gets a generated name everywhere." },
       { "type": "fixed", "description": "Durations of 24 days or more now show the right number of days." },
       {
         "type": "fixed",
-        "description": "The axis fields of the Standard Simulation Experiment view are no longer editable."
+        "description": "The axis fields of the **Standard Simulation Experiment** view are no longer editable."
       },
       {
         "type": "fixed",
-        "description": "The messages of number fields in the Simulation Settings dialog are no longer clipped."
+        "description": "The messages of number fields in the **Simulation Settings** dialog are no longer clipped."
       }
     ]
   },
@@ -202,7 +202,7 @@
     "changes": [
       {
         "type": "added",
-        "description": "Some actions (Open, Open Location, and Open the Lorenz Sample) and the most recent files are now shown on the start screen."
+        "description": "Some actions (**Open**, **Open Location**, and **Open the Lorenz Sample**) and the most recent files are now shown on the start screen."
       },
       {
         "type": "added",
@@ -210,17 +210,17 @@
       },
       {
         "type": "added",
-        "description": "The status of a simulation run and the ability to copy and clear the console are now available in the Standard Simulation Experiment view."
+        "description": "The status of a simulation run and the ability to copy and clear the console are now available in the **Standard Simulation Experiment** view."
       },
-      { "type": "added", "description": "The ability to copy the issues listed in the Issues view." },
-      { "type": "added", "description": "The ability to copy the version details listed in the About dialog." },
+      { "type": "added", "description": "The ability to copy the issues listed in the **Issues** view." },
+      { "type": "added", "description": "The ability to copy the version details listed in the **About** dialog." },
       {
         "type": "improved",
         "description": "Modernised the UI/UX, including the main menu, toolbars, file tabs, view switcher, context menus, hints, toasts, drop zone, loading message, splash screen, dialogs, and views."
       },
       {
         "type": "improved",
-        "description": "The Unsupported File Type view now lists the views that support a file, so that one of them can be switched to."
+        "description": "The **Unsupported File Type** view now lists the views that support a file, so that one of them can be switched to."
       },
       {
         "type": "improved",
@@ -229,13 +229,13 @@
       { "type": "improved", "description": "The window title now shows the selected file." },
       {
         "type": "improved",
-        "description": "The Interactive Simulation Experiment view now has a more compact side panel and its runs can be managed more easily, while its settings dialog is now organised in sections and shows its issues in a popover."
+        "description": "The **Interactive Simulation Experiment** view now has a more compact side panel and its runs can be managed more easily, while its settings dialog is now organised in sections and shows its issues in a popover."
       },
       {
         "type": "improved",
         "description": "The simulation experiment views and dialogs now use a narrow layout when OpenCOR is less than 40rem wide (e.g., on a phone or when embedded in a small container)."
       },
-      { "type": "improved", "description": "Renamed File|Open Remote to File|Open Location." },
+      { "type": "improved", "description": "Renamed **File|Open Remote** to **File|Open Location**." },
       {
         "type": "improved",
         "description": "Better keyboard support (incl. focus rings and pressing Escape to remove the keyboard focus) and better support for assistive technologies."
@@ -265,7 +265,7 @@
     "changes": [
       {
         "type": "improved",
-        "description": "A file opened using a data URL can now be reopened, using File|Reopen, once closed (but only during the current session)."
+        "description": "A file opened using a data URL can now be reopened, using **File|Reopen**, once closed (but only during the current session)."
       }
     ]
   },
@@ -283,14 +283,14 @@
     "changes": [
       {
         "type": "added",
-        "description": "File|Save and File|Save As to save a file, either where it is or under another name."
+        "description": "**File|Save** and **File|Save As** to save a file, either where it is or under another name."
       },
       { "type": "added", "description": "A file's tab now shows whether the file has been modified." },
       {
         "type": "added",
         "description": "OpenCOR now asks whether to save the files that have been modified before closing them, quitting OpenCOR, installing an update, resetting everything, reloading OpenCOR's Web app, or logging off or shutting down Windows."
       },
-      { "type": "added", "description": "A dialog that lists the current limitations of the CellDL Editor view." }
+      { "type": "added", "description": "A dialog that lists the current limitations of the **CellDL Editor** view." }
     ]
   },
   {
@@ -298,7 +298,7 @@
     "changes": [
       {
         "type": "added",
-        "description": "A CellDL Editor view to edit CellDL files."
+        "description": "A **CellDL Editor** view to edit CellDL files."
       },
       {
         "type": "added",
@@ -318,7 +318,10 @@
   {
     "version": "1.20261027.0",
     "changes": [
-      { "type": "added", "description": "A Changelog dialog, which lists the changes of all the versions of OpenCOR." },
+      {
+        "type": "added",
+        "description": "A **Changelog** dialog, which lists the changes of all the versions of OpenCOR."
+      },
       { "type": "added", "description": "A `changelog()` method to OpenCOR's component." },
       {
         "type": "improved",
