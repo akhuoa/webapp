@@ -53,8 +53,8 @@ const CHANGE_TYPE_ICONS: Record<OpenCORChangelogChangeType, string> = {
 };
 
 // The changes of the given entry, grouped by type.
-// Note: the changes of an entry are already sorted by type (see sanitisedChangelog() in changelog.ts), so our groups are
-//       in the same order as our types and the changes of a group remain in the order in which they are listed.
+// Note: the changes of an entry are already sorted by type (see sanitisedChangelog() in changelog.ts), so our groups
+//       are in the same order as our types and the changes of a group remain in the order in which they are listed.
 
 interface ChangeGroup {
   type: OpenCORChangelogChangeType;
@@ -108,17 +108,17 @@ const releaseDate = (version: string): string => {
 <style scoped>
 /**
  * Note #1: our entries are separated by a line, so that each version can easily be told apart from the next one.
- * Note #2: the header of an entry sticks to the top of the element that scrolls us (e.g., our dialog), so that we always
- *          know which version the changes that we are reading are for. It therefore needs a background, which is that
- *          of our dialog by default, but which can be customised using --opencor-changelog-background (e.g., when we
- *          are shown in a panel, see UpdateAvailableDialog.vue).
+ * Note #2: the header of an entry sticks to the top of the element that scrolls us (e.g., our dialog), so that we
+ *          always know which version the changes that we are reading are for. It therefore needs a background, which is
+ *          that of our dialog by default, but which can be customised using --opencor-changelog-background (e.g., when
+ *          we are shown in a panel, see UpdateAvailableDialog.vue).
  * Note #3: a header sticks below the top padding of the element that scrolls us, i.e. where the header of our first
  *          entry is to start with, so that it doesn't move when we start being scrolled. Our changes would, however,
- *          show through that padding, so a header covers it using a shadow that has its background. That padding is
- *          the one of the content of our dialog by default (see BaseDialog.vue), but it can be customised using
+ *          show through that padding, so a header covers it using a shadow that has its background. That padding is the
+ *          one of the content of our dialog by default (see BaseDialog.vue), but it can be customised using
  *          --opencor-changelog-scroll-padding (e.g., when we are shown in a panel, see UpdateAvailableDialog.vue).
- *          Either way, it must be smaller than the space above the header of an entry (see .changelog-entry +
- *          .changelog-entry), so that the shadow of a header never covers the line that separates two entries.
+ *          Either way, it must be smaller than the space above the header of an entry, so that the shadow of a header
+ *          never covers the line that separates two entries (see .changelog-entry + .changelog-entry).
  */
 
 .changelog {

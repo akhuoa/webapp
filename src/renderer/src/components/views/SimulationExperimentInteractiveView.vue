@@ -2264,8 +2264,8 @@ const runSimulation = async (currentSimulationGeneration: number): Promise<void>
   // Note #4: should an expression fail to be evaluated at the points of some external data, then its trace is plotted
   //          as a line, like any other trace, since it is then evaluated at the VOI values of our simulation, which
   //          reports any issue with it or, if there is none, warns about our failure in the console (see traceData()).
-  // Note #5: the identifiers of an expression also include the names of the functions and constants that it uses, but
-  //          a data ID cannot be one of those names (see math.isReservedName()), so a trace that uses only model values
+  // Note #5: the identifiers of an expression also include the names of the functions and constants that it uses, but a
+  //          data ID cannot be one of those names (see math.isReservedName()), so a trace that uses only model values
   //          (e.g., sin(V)) is never mistaken for one that uses some external data.
   // Note #6: a trace gets the same values at the points of some external data as at the VOI values of our simulation
   //          only because all the functions that an expression can use are element-wise (see ALLOWED_FUNCTIONS in

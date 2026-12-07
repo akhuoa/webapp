@@ -181,8 +181,8 @@ const onShow = (): void => {
 }
 
 /**
- * Note: our changes box is a panel, so the sticky headers of our changelog must have its background and take its
- *       top padding into account (see ChangelogComponent.vue).
+ * Note: our changes box is a panel, so the sticky headers of our changelog must have its background and take its top
+ *       padding into account (see ChangelogComponent.vue).
  */
 
 .update-changes-box {
