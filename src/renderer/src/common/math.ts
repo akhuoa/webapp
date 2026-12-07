@@ -892,7 +892,9 @@ const sharedMathJs = (): MathJsLike => {
 //          unneeded parentheses, numbers in scientific notation, and element-wise operators (which behave like their
 //          normal counterparts, see Float64ArrayMath.normaliseExpression()), but not equivalent forms that need some
 //          algebra (e.g., "t*2" and "2*t").
-// Note #2: an expression that cannot be parsed is only trimmed.
+// Note #2: an expression that cannot be parsed is only trimmed. However, if Math.js is not available yet (since it is
+//          loaded asynchronously, see sharedMathJs()), then we don't cache the trimmed expression since it would
+//          otherwise remain our canonical form of that expression even once Math.js has become available.
 // Note #3: we cache the canonical form of the most recently used expressions only (i.e. we use a least recently used
 //          cache), so that our cache doesn't keep growing during a session (e.g., as the X and Y values of some plots
 //          get edited in the settings dialog or as different files get opened).
@@ -910,10 +912,16 @@ export const canonicalExpression = (expression: string): string => {
     canonicalExpressions.delete(expression);
     canonicalExpressions.set(expression, res);
   } else {
+    let math: MathJsLike;
+
     try {
-      res = sharedMathJs()
-        .parse(expression.replace(ELEMENTWISE_REGEX, '$1'))
-        .toString({ implicit: 'show', parenthesis: 'auto' });
+      math = sharedMathJs();
+    } catch {
+      return expression.trim();
+    }
+
+    try {
+      res = math.parse(expression.replace(ELEMENTWISE_REGEX, '$1')).toString({ implicit: 'show', parenthesis: 'auto' });
     } catch {
       res = expression.trim();
     }
