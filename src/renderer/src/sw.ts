@@ -150,10 +150,10 @@ const cachedFile = async (url: string, cacheName: string): Promise<Response | un
 
 // Return whether the given index.html belongs to the same build as us, i.e. whether all the hashed assets that it
 // references are amongst those that we precache.
-// Note: this prevents us from caching an index.html that we cannot serve offline, i.e. one that references hashed assets
-//       that we might not have cached. This may happen if a new version of OpenCOR's Web app has been deployed but its
-//       service worker has not been installed yet (e.g., it failed to install or sw.js has not been uploaded yet, see
-//       scripts/sw.plugin.ts). Our previous copy of index.html (if any) then remains in use when offline.
+// Note: this prevents us from caching an index.html that we cannot serve offline, i.e. one that references hashed
+//       assets that we might not have cached. This may happen if a new version of OpenCOR's Web app has been deployed
+//       but its service worker has not been installed yet (e.g., it failed to install or sw.js has not been uploaded
+//       yet, see scripts/sw.plugin.ts). Our previous copy of index.html (if any) then remains in use when offline.
 
 const APP_FILES = new Set(__SW_APP_FILES__);
 const ASSET_REFERENCE_REGEX = /assets\/([\w.-]+)/g;

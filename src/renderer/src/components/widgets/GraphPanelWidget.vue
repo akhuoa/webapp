@@ -2,18 +2,20 @@
   <div ref="rootRef" class="graph-panel h-full" :style="themeStyle">
     <OpenCORPlot ref="plotRef"
       :data="data"
-      :margins="margins"
+      :xAxisAlign="xAxisAlign"
+      :xAxisSync="xAxisSync"
+      :yAxisSync="yAxisSync"
       :showLegend="showLegend"
       :live="live"
       :theme="theme.useLightMode() ? 'light' : 'dark'"
       :appendTo="appendTarget"
       customContextMenu
+      :contextMenuItems="contextMenuItems"
       @contextMenu="onContextMenu"
       @csvExport="onCsvExport"
       @imageExport="onImageExport"
-      @marginsUpdated="(newMargins: PlotMargins) => emit('marginsUpdated', newMargins)"
     />
-    <ContextMenuWidget ref="contextMenuRef" :model="contextMenuItems" :appendTo="appendTarget" @hide="onContextMenuHide" />
+    <ContextMenuWidget ref="contextMenuRef" :model="contextMenuModel" :appendTo="appendTarget" @hide="onContextMenuHide" />
   </div>
 </template>
 
@@ -34,8 +36,8 @@ import type {
   PlotContextMenuEvent,
   PlotCsvExportEvent,
   PlotData,
-  PlotImageExportEvent,
-  PlotMargins
+  PlotGroup,
+  PlotImageExportEvent
 } from '@opencor/plot';
 import type { MenuItem } from 'primevue/menuitem';
 import * as vue from 'vue';
@@ -53,7 +55,10 @@ import ContextMenuWidget from './ContextMenuWidget.vue';
 withDefaults(
   defineProps<{
     data: PlotData;
-    margins?: PlotMargins;
+    xAxisAlign?: PlotGroup;
+    xAxisSync?: PlotGroup;
+    yAxisSync?: PlotGroup;
+    contextMenuItems?: (items: ContextMenuItem[]) => ContextMenuItem[];
     showLegend?: boolean;
     live?: boolean;
   }>(),
@@ -63,10 +68,6 @@ withDefaults(
   }
 );
 
-const emit = defineEmits<{
-  marginsUpdated: [newMargins: PlotMargins];
-}>();
-
 const OpenCORPlot = dependencies._opencorPlot as typeof OpenCORPlotComponent;
 const rootRef = vue.shallowRef<HTMLElement | null>(null);
 const plotRef = vue.ref<InstanceType<typeof OpenCORPlotComponent> | null>(null);
@@ -75,17 +76,6 @@ const theme = vueCommon.useTheme();
 const appendTarget = vueCommon.useAppendTarget(rootRef);
 const opencorMessage = useOpenCORMessage();
 const addToast = useOpenCORToast();
-
-const resetMargins = (): void => {
-  // Have our plot emit its current margins again (e.g., when the shared margins we are given are reset, see
-  // onResetMargins() in SimulationExperimentInteractiveView.vue).
-
-  plotRef.value?.resetMargins();
-};
-
-defineExpose({
-  resetMargins
-});
 
 // The colours of our plot, which are those of our theme (and which our plot also gives to its overlays).
 
@@ -112,10 +102,13 @@ const themeStyle = vue.computed<Record<string, string>>(() => {
 });
 
 // Context menu, which is ours rather than our plot's (see customContextMenu), but with our plot's items.
-// Note: an item that is checkable (e.g., to make an axis logarithmic) must keep its checked property, even if it is
-//       false, since that is what makes it checkable (see ContextMenuWidget.vue).
+// Note #1: an item that is checkable (e.g., to make an axis logarithmic) must keep its checked property, even if it is
+//          false, since that is what makes it checkable (see ContextMenuWidget.vue).
+// Note #2: an item that is disabled (see ContextMenuAction in @opencor/plot) is disabled in our context menu too, which
+//          means that PrimeVue greys it out, doesn't let it (nor its submenu, if any) be chosen, and skips it when
+//          navigating our context menu using the keyboard.
 
-const contextMenuItems = vue.shallowRef<MenuItem[]>([]);
+const contextMenuModel = vue.shallowRef<MenuItem[]>([]);
 
 const menuItems = (items: ContextMenuItem[]): MenuItem[] => {
   return items.map((item: ContextMenuItem): MenuItem => {
@@ -134,6 +127,7 @@ const menuItems = (items: ContextMenuItem[]): MenuItem[] => {
       label: item.label,
       ...(item.icon ? { icon: `pi pi-${item.icon}` } : {}),
       ...(item.checked !== undefined ? { checked: item.checked } : {}),
+      ...(item.disabled ? { disabled: true } : {}),
       ...(item.command ? { command: item.command } : {}),
       ...(item.items ? { items: menuItems(item.items) } : {})
     };
@@ -141,7 +135,7 @@ const menuItems = (items: ContextMenuItem[]): MenuItem[] => {
 };
 
 const onContextMenu = (event: PlotContextMenuEvent): void => {
-  contextMenuItems.value = menuItems(event.items);
+  contextMenuModel.value = menuItems(event.items);
 
   contextMenuRef.value?.show(
     new MouseEvent('contextmenu', { clientX: event.clientX, clientY: event.clientY }),

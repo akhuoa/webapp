@@ -203,12 +203,13 @@
               <div class="flex flex-col grow gap-2 min-h-0 overflow-y-auto" :class="{ 'invisible pointer-events-none': simulationIssues.length }">
                 <GraphPanelWidget
                   v-for="(_plot, index) in actualUiJson.output.plots"
-                  :ref="(element: any) => graphPanelRefs[index] = element"
                   :key="`plot_${index}`"
                   class="w-full min-h-40"
-                  :margins="compMargins"
+                  :xAxisAlign="plotsXAxisAlignGroup"
+                  :xAxisSync="linkedAxisSyncGroup(plotsXAxisSyncGroups[index])"
+                  :yAxisSync="linkedAxisSyncGroup(plotsYAxisSyncGroups[index])"
+                  :contextMenuItems="plotContextMenuItemsCallback(index)"
                   :data="compData[index] || { traces: [] }"
-                  @marginsUpdated="(newMargins: PlotMargins) => onMarginsUpdated(`plot_${index}`, newMargins)"
                 />
               </div>
               <!--
@@ -269,7 +270,7 @@
 </template>
 
 <script setup lang="ts">
-import type { PlotData, PlotMargins, PlotTrace } from '@opencor/plot';
+import type { ContextMenuAction, ContextMenuItem, PlotData, PlotTrace } from '@opencor/plot';
 import * as vueusecore from '@vueuse/core';
 import Popover from 'primevue/popover';
 import * as vue from 'vue';
@@ -311,6 +312,12 @@ interface SimulationRun {
 interface ExternalDataValues {
   x: math.FloatArray;
   y: math.FloatArray;
+}
+
+interface ExternalDataSamples {
+  voi: math.FloatArray;
+  values: Record<string, math.FloatArray>;
+  nbOfUnmaskedSamples: number;
 }
 
 const props = defineProps<{
@@ -668,8 +675,174 @@ const onIsSimulatingChanged = (simulating: boolean): void => {
 };
 
 vue.watch(isSimulating, onIsSimulatingChanged);
-let margins: Record<string, PlotMargins> = {};
-const compMargins = vue.ref<PlotMargins>();
+
+// The group of plots whose X axes are to line up, i.e. all our plots (and only ours, hence a symbol, which is unique to
+// this instance of our view).
+
+const plotsXAxisAlignGroup = Symbol('plotsXAxisAlignGroup');
+
+// The groups of plots whose X (or Y) axes are to be linked (i.e. synchronised), i.e. our plots that share the same X
+// (or Y) values, so that zooming or panning one of them along that axis does the same to the others. For example, our
+// plots against time get their X axes linked, so that hovering one of them also shows the values of the others, while
+// our phase plots of the same variable get their X or Y axes linked. A plot that doesn't share its X (or Y) values with
+// any other plot is not linked to any other plot along that axis.
+// Note #1: the X (or Y) values of a plot are those of all its traces (in no particular order), not just those of its
+//          main trace. Indeed, linked axes are fitted to the data of all the plots in their group, so an additional
+//          trace that only one plot has (e.g., 1000*m alongside V) would otherwise change the range of the others.
+// Note #2: the X (or Y) axes of the plots in a group can be unlinked (and linked again) using the X (or Y) axis submenu
+//          of their context menu (see plotContextMenuItems()), without affecting any other group.
+// Note #3: a group is kept for as long as some plots share its X (or Y) values, so that a plot doesn't leave and join
+//          its group again whenever our groups are recomputed (e.g., when our settings get changed), but it is
+//          forgotten (incl. whether it was unlinked) once they don't, so that we don't keep track of all the X (or Y)
+//          values that some plots have ever shared. To this end, our groups are computed from our previous ones, which
+//          Vue gives to the getter of a computed property, so that this getter has no side effects.
+// Note #4: X (or Y) values are compared using their canonical form (see canonicalExpression() in math.ts), so that
+//          plots whose X (or Y) values are written differently but mean the same thing (e.g., 2*t and 2 * t) are in the
+//          same group.
+
+type PlotAxisName = 'x' | 'y';
+
+interface AxisSyncGroups {
+  groups: Map<string, symbol>;
+  plotsGroups: (symbol | undefined)[];
+}
+
+const unlinkedAxisSyncGroups = vue.reactive(new Set<symbol>());
+
+const axisSyncGroups = (axis: PlotAxisName, oldAxisSyncGroups: AxisSyncGroups | undefined): AxisSyncGroups => {
+  const plots = actualUiJson.value.output.plots;
+  const oldGroups = oldAxisSyncGroups?.groups;
+  const groups = new Map<string, symbol>();
+  const plotValue = (plot: locApi.UiJsonOutputPlot): string | undefined => {
+    const values = new Set<string>();
+
+    // Note: our UI JSON may be invalid (see uiJsonIssues below), so a trace may have no X (or Y) value, a non-string
+    //       one, or a blank one (which has a canonical form, i.e. "undefined", even though it is not an expression).
+    //       Rather than break our view before its issues can be shown, we then don't put that plot in any group, so
+    //       that it doesn't get linked to another plot with such a trace as if they had the same X (or Y) values.
+
+    for (const trace of [plot, ...(plot.additionalTraces ?? [])]) {
+      if (trace) {
+        const value: unknown = axis === 'x' ? trace.xValue : trace.yValue;
+
+        if (typeof value !== 'string' || !value.trim()) {
+          return undefined;
+        }
+
+        values.add(math.canonicalExpression(value));
+      }
+    }
+
+    return JSON.stringify([...values].sort());
+  };
+  const plotsValues = plots.map((plot) => (plot ? plotValue(plot) : undefined));
+  const valueCounts = new Map<string, number>();
+
+  for (const value of plotsValues) {
+    if (value !== undefined) {
+      valueCounts.set(value, (valueCounts.get(value) ?? 0) + 1);
+    }
+  }
+
+  const plotsGroups = plotsValues.map((value) => {
+    if (value === undefined || (valueCounts.get(value) ?? 0) < 2) {
+      return undefined;
+    }
+
+    const group = groups.get(value) ?? oldGroups?.get(value) ?? Symbol(`${axis}AxisSyncGroup::${value}`);
+
+    groups.set(value, group);
+
+    return group;
+  });
+
+  return { groups, plotsGroups };
+};
+
+const xAxisSyncGroups = vue.computed<AxisSyncGroups>((oldXAxisSyncGroups) => axisSyncGroups('x', oldXAxisSyncGroups));
+const yAxisSyncGroups = vue.computed<AxisSyncGroups>((oldYAxisSyncGroups) => axisSyncGroups('y', oldYAxisSyncGroups));
+const plotsXAxisSyncGroups = vue.computed<(symbol | undefined)[]>(() => xAxisSyncGroups.value.plotsGroups);
+const plotsYAxisSyncGroups = vue.computed<(symbol | undefined)[]>(() => yAxisSyncGroups.value.plotsGroups);
+
+// Forget about the unlinked groups that are no longer used (see Note #3 above).
+
+vue.watch([plotsXAxisSyncGroups, plotsYAxisSyncGroups], ([newPlotsXAxisSyncGroups, newPlotsYAxisSyncGroups]) => {
+  const usedAxisSyncGroups = new Set([...newPlotsXAxisSyncGroups, ...newPlotsYAxisSyncGroups]);
+
+  for (const group of unlinkedAxisSyncGroups) {
+    if (!usedAxisSyncGroups.has(group)) {
+      unlinkedAxisSyncGroups.delete(group);
+    }
+  }
+});
+
+// The group to which the X (or Y) axis of a plot is to be linked, i.e. its group unless that group has been unlinked.
+
+const linkedAxisSyncGroup = (group: symbol | undefined): symbol | undefined => {
+  return group && !unlinkedAxisSyncGroups.has(group) ? group : undefined;
+};
+
+const plotContextMenuItems = (items: ContextMenuItem[], index: number): ContextMenuItem[] => {
+  // Add a checkable item to the X (or Y) axis submenu of a plot, to link or unlink the axes of the plots in its group.
+  // Note #1: the item is always there, so that our context menu always looks the same, but it is disabled if the plot
+  //          isn't in a group along that axis, i.e. if it shares its X (or Y) values with no other plot.
+  // Note #2: the X axis submenu of a plot whose X axis is linked has an item to show (or not) the hover tooltip of the
+  //          other plots of its group (see syncHoverTooltip in @opencor/plot), after a separator, in which case our
+  //          item goes just before it rather than at the end of the submenu after a separator of its own.
+
+  const addLinkedItem = (axis: PlotAxisName, syncGroups: (symbol | undefined)[]): void => {
+    const axisItems = items.find((item): item is ContextMenuAction => 'id' in item && item.id === `${axis}Axis`)?.items;
+
+    if (!axisItems) {
+      return;
+    }
+
+    const group = syncGroups[index];
+    const linkedItem: ContextMenuAction = {
+      label: 'Linked',
+      checked: !!group && !unlinkedAxisSyncGroups.has(group),
+      disabled: !group,
+      ...(group
+        ? {
+            command: () => {
+              if (unlinkedAxisSyncGroups.has(group)) {
+                unlinkedAxisSyncGroups.delete(group);
+              } else {
+                unlinkedAxisSyncGroups.add(group);
+              }
+            }
+          }
+        : {})
+    };
+    const syncHoverTooltipIndex = axisItems.findIndex((item) => 'id' in item && item.id === 'syncHoverTooltip');
+
+    if (syncHoverTooltipIndex === -1) {
+      axisItems.push({ separator: true }, linkedItem);
+    } else {
+      axisItems.splice(syncHoverTooltipIndex, 0, linkedItem);
+    }
+  };
+
+  addLinkedItem('x', plotsXAxisSyncGroups.value);
+  addLinkedItem('y', plotsYAxisSyncGroups.value);
+
+  return items;
+};
+
+// The callback that gives its context menu items to a plot (see plotContextMenuItems()), which is the same for a given
+// plot for the lifetime of our view, so that a plot doesn't get re-rendered whenever our view gets re-rendered, as it
+// would if it got a new callback every time.
+// Note: a plot still gets up-to-date context menu items since our callback gets the groups of our plots (and whether
+//       they are linked) when it is called, i.e. when the plot builds its context menu items, which it does again if
+//       any of those has changed since it is reactive state.
+
+const plotsContextMenuItems: ((items: ContextMenuItem[]) => ContextMenuItem[])[] = [];
+
+const plotContextMenuItemsCallback = (index: number): ((items: ContextMenuItem[]) => ContextMenuItem[]) => {
+  plotsContextMenuItems[index] ??= (items: ContextMenuItem[]): ContextMenuItem[] => plotContextMenuItems(items, index);
+
+  return plotsContextMenuItems[index];
+};
 
 const uiJsonIssues = vue.ref<locApi.Issue[]>(
   locApi.validateUiJson(uiJsonStructureRepaired.value ? props.uiJson : actualUiJson.value, {
@@ -740,7 +913,6 @@ const runColorPopoverIndex = vue.ref<number>(-1);
 const runColorPopoverVisible = vue.ref<boolean>(false);
 const runColorPopoverOpenedUsingKeyboard = vue.ref<boolean>(false);
 const runColorPopoverRef = vue.ref<InstanceType<typeof Popover> | undefined>();
-const graphPanelRefs = vue.ref<Record<number, InstanceType<typeof GraphPanelWidget> | undefined>>({});
 const appendTarget = vueCommon.useAppendTarget(rootRef as unknown as vue.Ref<HTMLElement | null>);
 
 const compData = vue.computed<PlotData[]>(() => {
@@ -788,7 +960,10 @@ const compData = vue.computed<PlotData[]>(() => {
         traceId: `${run.id}::${dataTrace.traceId ?? `${dataTrace.xValue}::${dataTrace.yValue}::${k}`}`,
         name: dataTrace.name + suffix,
         runLabel,
-        color: paletteColors[(baseColorIndex + k) % paletteColorsLength] ?? colors.DEFAULT_COLOR,
+        line: {
+          ...dataTrace.line,
+          color: paletteColors[(baseColorIndex + k) % paletteColorsLength] ?? colors.DEFAULT_COLOR
+        },
         legendRank: run.isLiveRun ? 1 : undefined
       });
     }
@@ -809,8 +984,8 @@ const compData = vue.computed<PlotData[]>(() => {
     addRunTraces(traces, i, 0);
 
     res.push({
-      xAxisTitle: liveDataVal[i]?.xAxisTitle,
-      yAxisTitle: liveDataVal[i]?.yAxisTitle,
+      xAxis: liveDataVal[i]?.xAxis,
+      yAxis: liveDataVal[i]?.yAxis,
       traces
     });
   }
@@ -1221,10 +1396,9 @@ const addExternalData = async (
       }
     }
 
-    // Update our simulation and reset the plot margins to accommodate any new traces that have been added.
+    // Update our simulation.
 
     updateSimulation();
-    onResetMargins();
 
     addedExternalDataHashes.add(csvHash);
 
@@ -1341,7 +1515,27 @@ vue.watch(
   { deep: true, immediate: true }
 );
 
+// A helper function to determine the tolerance to use when checking whether a VOI value is within a VOI range, so that
+// a VOI value that is only a few ULPs off a bound of that range (e.g., the last VOI value of our simulation, if it is
+// computed from a fractional point interval) is considered to be on that bound.
+// Note: our tolerance is relative to the span of that range rather than to the magnitude of its bounds. Otherwise, it
+//       would be much more than a few ULPs for a VOI range that is far from zero (e.g., about 1.7 s for a VOI that is
+//       an epoch timestamp in seconds). However, a ULP of a bound may be bigger than a tolerance that is relative to a
+//       span that is very small compared to the magnitude of its bounds, hence our tolerance is at least a few ULPs.
+
+const VOI_RELATIVE_TOLERANCE = 1e-9;
+const VOI_ULPS_TOLERANCE = 4;
+
+const voiTolerance = (min: number, max: number): number => {
+  return Math.max(
+    VOI_RELATIVE_TOLERANCE * (max - min),
+    VOI_ULPS_TOLERANCE * Number.EPSILON * Math.max(Math.abs(min), Math.abs(max))
+  );
+};
+
 // A helper function to interpolate external data values at the VOI values of our simulation.
+// Note: a VOI value that is outside the VOI range of our input data, but within tolerance of it (see voiTolerance()),
+//       is clamped to that range.
 
 const externalDataValues = (voi: math.FloatArray, externalDataMapping: ExternalDataValues): math.FloatArray => {
   const voiLength = voi.length;
@@ -1357,10 +1551,13 @@ const externalDataValues = (voi: math.FloatArray, externalDataMapping: ExternalD
     return res;
   }
 
-  // Determine whether we can use the input data as is (i.e. strictly increasing X values) for interpolation or whether
-  // we need to normalise it first (i.e. sort and deduplicate the input data before interpolation).
+  // Determine whether we can use the input data as is (i.e. finite and strictly increasing X values) for interpolation
+  // or whether we need to normalise it first (i.e. filter, sort and deduplicate the input data before interpolation).
+  // Note: strictly increasing X values can only be infinite at their ends (i.e. a first X value of -Infinity and/or a
+  //       last X value of +Infinity) and cannot be NaN (since a comparison with NaN is always false), hence we only
+  //       need to check that the first and last X values are finite.
 
-  let useInputAsIs = true;
+  let useInputAsIs = Number.isFinite(x[0]) && Number.isFinite(x[inputLength - 1]);
 
   for (let i = 1; i < inputLength && useInputAsIs; ++i) {
     useInputAsIs = (x[i] as number) > (x[i - 1] as number);
@@ -1374,10 +1571,23 @@ const externalDataValues = (voi: math.FloatArray, externalDataMapping: ExternalD
     normalisedX = x;
     normalisedY = y;
   } else {
-    const sortedIndices = new Array<number>(inputLength);
+    // Note #1: we ignore the input data whose X value is NaN (e.g., the VOI value of some external data whose VOI
+    //          expression results in NaN for it, such as sqrt(voi) for a negative VOI value). Indeed, a comparison with
+    //          NaN is always false, so our input data would otherwise not be properly sorted, which means that we would
+    //          interpolate using the wrong segments, if at all (i.e. if our first or last X value was to end up being
+    //          NaN).
+    // Note #2: we also ignore the input data whose X value is infinite (e.g., the VOI value of some external data whose
+    //          VOI expression results in -Infinity for it, such as log(voi) for a VOI value of zero). Indeed, our
+    //          tolerance would otherwise be infinite (see voiTolerance()), which means that every VOI value would be
+    //          considered to be within the VOI range of our input data and therefore be clamped to it, i.e. our input
+    //          data would be extrapolated beyond its first or last finite X value rather than result in NaN there.
+
+    const sortedIndices: number[] = [];
 
     for (let i = 0; i < inputLength; ++i) {
-      sortedIndices[i] = i;
+      if (Number.isFinite(x[i])) {
+        sortedIndices.push(i);
+      }
     }
 
     sortedIndices.sort((index1, index2) => {
@@ -1431,30 +1641,48 @@ const externalDataValues = (voi: math.FloatArray, externalDataMapping: ExternalD
     //       by zero just in case.
   }
 
-  let isVoiIncreasing = true;
+  // Determine whether our VOI values are increasing, in which case we can use a sweep rather than a binary search.
+  // Note: a comparison with NaN is always false, so we compare a VOI value with the last VOI value that wasn't NaN
+  //       rather than with the previous one. Otherwise, some VOI values that go backwards right after a NaN value
+  //       (e.g., the VOI values of some external data that consists of several sweeps separated by a NaN value) would
+  //       be considered as increasing, and our sweep (which only ever moves forwards) would then use the wrong segment.
 
-  for (let i = 1; i < voiLength; ++i) {
-    if ((voi[i] as number) < (voi[i - 1] as number)) {
+  let isVoiIncreasing = true;
+  let lastVoiValue = Number.NEGATIVE_INFINITY;
+
+  for (let i = 0; i < voiLength; ++i) {
+    const voiValue = voi[i] as number;
+
+    if (Number.isNaN(voiValue)) {
+      continue;
+    }
+
+    if (voiValue < lastVoiValue) {
       isVoiIncreasing = false;
 
       break;
     }
+
+    lastVoiValue = voiValue;
   }
 
   const xFirst = normalisedX[0] as number;
   const xLast = normalisedX[normalisedLength - 1] as number;
+  const xTolerance = voiTolerance(xFirst, xLast);
 
   if (isVoiIncreasing) {
     let j = 0;
 
     for (let i = 0; i < voiLength; ++i) {
-      const voiValue = voi[i] as number;
+      const rawVoiValue = voi[i] as number;
 
-      if (voiValue < xFirst || voiValue > xLast) {
+      if (!(rawVoiValue >= xFirst - xTolerance && rawVoiValue <= xLast + xTolerance)) {
         res[i] = Number.NaN;
 
         continue;
       }
+
+      const voiValue = Math.min(Math.max(rawVoiValue, xFirst), xLast);
 
       while (j + 1 < normalisedLength && (normalisedX[j + 1] as number) < voiValue) {
         ++j;
@@ -1472,13 +1700,15 @@ const externalDataValues = (voi: math.FloatArray, externalDataMapping: ExternalD
     }
   } else {
     for (let i = 0; i < voiLength; ++i) {
-      const voiValue = voi[i] as number;
+      const rawVoiValue = voi[i] as number;
 
-      if (voiValue < xFirst || voiValue > xLast) {
+      if (!(rawVoiValue >= xFirst - xTolerance && rawVoiValue <= xLast + xTolerance)) {
         res[i] = Number.NaN;
 
         continue;
       }
+
+      const voiValue = Math.min(Math.max(rawVoiValue, xFirst), xLast);
 
       // Binary search for the enclosing segment index j where x[j] <= voiValue <= x[j + 1].
 
@@ -1764,16 +1994,129 @@ const runSimulation = async (currentSimulationGeneration: number): Promise<void>
   };
 
   // Interpolate any external data at the VOI values of our simulation and add the interpolated values to our scope.
+  // Note #1: we also keep track of the VOI values and data series of our external data, so that a trace that uses some
+  //          external data can be plotted at the points of that external data (see externalDataSamples()).
+  // Note #2: with the WASM version of libOpenCOR, the VOI values are a view of the WASM heap, so we copy them, like we
+  //          do for the simulation data (see simulationDataValue()). The WASM heap is currently a SharedArrayBuffer, so
+  //          the view doesn't get detached when the WASM heap grows, but it would (resulting in all-NaN traces) if
+  //          libOpenCOR was ever built without shared memory. With the C++ version of libOpenCOR, we own a copy.
+  // Note #3: we only retrieve the VOI values of our simulation if some external data is used by our plots since they
+  //          are not needed otherwise and retrieving them means copying them (see Note #2 above), which is costly for a
+  //          simulation that has a lot of data points, all the more so since our simulation is run every time one of
+  //          our simulation inputs changes.
+
+  // Determine the data IDs (i.e. model and external data IDs) that are used by our plots.
+  // Note: the identifiers of an expression also include the names of the functions and constants that it uses, but a
+  //       data ID cannot be one of those names (see math.isReservedName()), so they never get mistaken for data IDs.
+
+  const usedDataIds = new Set<string>();
+
+  for (const plot of actualUiJson.value.output.plots) {
+    const expressions = [plot.xValue, plot.yValue];
+
+    for (const additionalTrace of plot.additionalTraces ?? []) {
+      expressions.push(additionalTrace.xValue, additionalTrace.yValue);
+    }
+
+    for (const expression of expressions) {
+      for (const identifier of math.expressionIdentifiers(expression ?? '')) {
+        usedDataIds.add(identifier);
+      }
+    }
+  }
+
+  // Determine the external data files that are used by our plots.
+  // Note: an external data file that is not used by any of our plots is skipped, so that an issue with it (e.g., a VOI
+  //       expression that doesn't result in one VOI value per data point) doesn't prevent our plots from being shown.
+
+  const usedExternalData = (actualUiJson.value.output.externalData ?? []).filter((externalDataItem) =>
+    externalDataItem.data.some((dataItem) => usedDataIds.has(dataItem.id))
+  );
+
+  const simulationVoi =
+    instanceTask && usedExternalData.length
+      ? locApi.cppVersion()
+        ? instanceTask.voi()
+        : new Float64Array(instanceTask.voi())
+      : common.EMPTY_FLOAT64_ARRAY;
+  const externalDataIdToSamples = new Map<string, ExternalDataSamples>();
+
+  // A helper function to mask (i.e. set to NaN) the values of some external data whose VOI values are outside the VOI
+  // range of our simulation. This ensures that a trace that uses only external data is plotted over the same VOI range
+  // as a trace that also uses model values (which are NaN outside the VOI range of our simulation, see
+  // externalDataValues()), and that it doesn't widen the range of any synced axis. It also ensures that such a trace is
+  // plotted over the same VOI range whether it is plotted at the points of its external data (see
+  // externalDataSamples()) or as a line, like all traces were before, since it is then evaluated using the values of
+  // that external data interpolated at the VOI values of our simulation, which are NaN outside that range.
+
+  const simulationVoiFirst = simulationVoi.length ? (simulationVoi[0] as number) : Number.NaN;
+  const simulationVoiLast = simulationVoi.length ? (simulationVoi[simulationVoi.length - 1] as number) : Number.NaN;
+  const simulationVoiMin = Math.min(simulationVoiFirst, simulationVoiLast);
+  const simulationVoiMax = Math.max(simulationVoiFirst, simulationVoiLast);
+  const simulationVoiTolerance = voiTolerance(simulationVoiMin, simulationVoiMax);
+
+  const isWithinSimulationVoiRange = (voiValue: number | undefined): boolean => {
+    // Note #1: a VOI value that is within tolerance of the VOI range of our simulation (see voiTolerance()) is
+    //          considered to be within that range, so that a measurement taken exactly at the starting or ending point
+    //          of our simulation is still plotted.
+    // Note #2: a comparison with NaN is always false, so a missing or NaN VOI value (or an empty simulation VOI) is
+    //          considered to be outside that range.
+
+    return (
+      voiValue !== undefined &&
+      voiValue >= simulationVoiMin - simulationVoiTolerance &&
+      voiValue <= simulationVoiMax + simulationVoiTolerance
+    );
+  };
+
+  const maskedExternalDataValues = (voi: math.FloatArray, values: math.FloatArray): math.FloatArray => {
+    const res = new Float64Array(values);
+
+    for (let i = 0; i < res.length; ++i) {
+      if (!isWithinSimulationVoiRange(voi[i])) {
+        res[i] = Number.NaN;
+      }
+    }
+
+    return res;
+  };
+
+  // A helper function to get the number of samples of some external data that are not masked (see
+  // maskedExternalDataValues()), i.e. whose VOI value is within the VOI range of our simulation.
+
+  const nbOfUnmaskedExternalDataSamples = (voi: math.FloatArray): number => {
+    let res = 0;
+
+    for (let i = 0; i < voi.length; ++i) {
+      if (isWithinSimulationVoiRange(voi[i])) {
+        ++res;
+      }
+    }
+
+    return res;
+  };
 
   if (instanceTask) {
-    const simulationVoi = instanceTask.voi();
-
-    for (const externalDataItem of actualUiJson.value.output.externalData ?? []) {
+    for (const externalDataItem of usedExternalData) {
       try {
         const voiValues = externalDataItem.voiValues;
         const voiExpression = externalDataItem.voiExpression?.trim();
         const externalDataItemVoi =
           !voiExpression || voiExpression === 'voi' ? voiValues : evaluateExpression(voiExpression, { voi: voiValues });
+
+        // Make sure that we have one VOI value per data point, which is not the case if the VOI expression doesn't use
+        // the VOI values of the external data file (e.g., 1000 rather than 1000*voi), in which case it results in one
+        // VOI value. We would otherwise mask all but the first data point (see maskedExternalDataValues()), and that
+        // without reporting anything.
+
+        if (externalDataItemVoi.length !== voiValues.length) {
+          issues.push({
+            type: locApi.IssueType.ERROR,
+            description: `The VOI expression '${externalDataItem.voiExpression}' of an external data file must result in one VOI value per data point (i.e. ${voiValues.length}, not ${externalDataItemVoi.length}).`
+          });
+
+          continue;
+        }
 
         const requiredSeriesNames = new Set<string>();
 
@@ -1789,6 +2132,12 @@ const runSimulation = async (currentSimulationGeneration: number): Promise<void>
           }
         }
 
+        const samples: ExternalDataSamples = {
+          voi: externalDataItemVoi,
+          values: Object.create(null),
+          nbOfUnmaskedSamples: nbOfUnmaskedExternalDataSamples(externalDataItemVoi)
+        };
+
         for (const dataItem of externalDataItem.data) {
           const externalDataSerie = externalDataSeries[dataItem.name];
 
@@ -1797,6 +2146,10 @@ const runSimulation = async (currentSimulationGeneration: number): Promise<void>
               x: externalDataItemVoi,
               y: externalDataSerie
             });
+
+            samples.values[dataItem.id] = maskedExternalDataValues(externalDataItemVoi, externalDataSerie);
+
+            externalDataIdToSamples.set(dataItem.id, samples);
           }
         }
       } catch (error: unknown) {
@@ -1829,26 +2182,10 @@ const runSimulation = async (currentSimulationGeneration: number): Promise<void>
   });
 
   // Update our scope with the latest simulation data.
-  // Note: we only retrieve the simulation data that is used by our plots since retrieving simulation data means copying
-  //       it (see simulationDataValue()), which can be costly for large simulations.
+  // Note: we only retrieve the simulation data that is used by our plots (see usedDataIds) since retrieving simulation
+  //       data means copying it (see simulationDataValue()), which can be costly for large simulations.
 
   if (instanceTask) {
-    const usedDataIds = new Set<string>();
-
-    for (const plot of actualUiJson.value.output.plots) {
-      const expressions = [plot.xValue, plot.yValue];
-
-      for (const additionalTrace of plot.additionalTraces ?? []) {
-        expressions.push(additionalTrace.xValue, additionalTrace.yValue);
-      }
-
-      for (const expression of expressions) {
-        for (const identifier of math.expressionIdentifiers(expression ?? '')) {
-          usedDataIds.add(identifier);
-        }
-      }
-    }
-
     for (const data of actualUiJson.value.output.data) {
       const info = idToInfo.get(data.id);
 
@@ -1910,6 +2247,189 @@ const runSimulation = async (currentSimulationGeneration: number): Promise<void>
     };
   };
 
+  // A helper function to evaluate the X and Y values of a trace at the points of the external data that it uses, if
+  // any, i.e. using the values of that external data as they are (except outside the VOI range of our simulation, see
+  // maskedExternalDataValues()) and interpolating the values of our model at the VOI values of that external data. This
+  // means that such a trace can be plotted using markers (see externalDataTraceStyle()) at the points of that external
+  // data rather than as a line that goes through its values interpolated at the VOI values of our simulation, which
+  // would look like many more points than were actually measured.
+  // Note #1: a trace that uses the external data of several files is not evaluated at the points of any of them (since
+  //          those files may have different VOI values), so it is plotted as a line, like any other trace.
+  // Note #2: a trace that would have fewer than two points, be it because the external data that it uses has fewer than
+  //          two samples within the VOI range of our simulation (e.g., a simulation that is shorter than the sampling
+  //          interval of that external data) or because its X or Y value is not finite at the other samples (e.g.,
+  //          sqrt(d1) where d1 is negative), is not evaluated at the points of that external data either (since it
+  //          would otherwise be plotted using one marker, if any), so it is plotted as a line, like any other trace.
+  // Note #3: the values of our model are interpolated at most once for a given external data file.
+  // Note #4: should an expression fail to be evaluated at the points of some external data, then its trace is plotted
+  //          as a line, like any other trace, since it is then evaluated at the VOI values of our simulation, which
+  //          reports any issue with it or, if there is none, warns about our failure in the console (see traceData()).
+  // Note #5: the identifiers of an expression also include the names of the functions and constants that it uses, but a
+  //          data ID cannot be one of those names (see math.isReservedName()), so a trace that uses only model values
+  //          (e.g., sin(V)) is never mistaken for one that uses some external data.
+  // Note #6: a trace gets the same values at the points of some external data as at the VOI values of our simulation
+  //          only because all the functions that an expression can use are element-wise (see ALLOWED_FUNCTIONS in
+  //          math.ts), e.g., max(V) fails while max(V, d1) works.
+
+  const interpolatedModelValues = new Map<ExternalDataSamples, Map<string, math.FloatArray>>();
+
+  const externalDataSamples = (
+    xValue: string,
+    yValue: string
+  ): { x: math.FloatArray; y: math.FloatArray } | { error: unknown } | undefined => {
+    const identifiers = new Set([...math.expressionIdentifiers(xValue), ...math.expressionIdentifiers(yValue)]);
+    let samples: ExternalDataSamples | undefined;
+
+    for (const identifier of identifiers) {
+      const identifierSamples = externalDataIdToSamples.get(identifier);
+
+      if (identifierSamples) {
+        if (samples && samples !== identifierSamples) {
+          return undefined;
+        }
+
+        samples = identifierSamples;
+      }
+    }
+
+    if (!samples || samples.nbOfUnmaskedSamples < 2) {
+      return undefined;
+    }
+
+    let modelValues = interpolatedModelValues.get(samples);
+
+    if (!modelValues) {
+      modelValues = new Map<string, math.FloatArray>();
+
+      interpolatedModelValues.set(samples, modelValues);
+    }
+
+    const scope: math.ExpressionScope = {};
+
+    for (const identifier of identifiers) {
+      const externalValues = samples.values[identifier];
+
+      if (externalValues) {
+        scope[identifier] = externalValues;
+
+        continue;
+      }
+
+      if (!Object.hasOwn(modelScope, identifier)) {
+        continue;
+      }
+
+      const value = modelScope[identifier] as number | math.FloatArray;
+
+      if (typeof value === 'number') {
+        scope[identifier] = value;
+
+        continue;
+      }
+
+      let modelValue = modelValues.get(identifier);
+
+      if (!modelValue) {
+        modelValue = externalDataValues(samples.voi, {
+          x: simulationVoi,
+          y: value
+        });
+
+        modelValues.set(identifier, modelValue);
+      }
+
+      scope[identifier] = modelValue;
+    }
+
+    try {
+      const res = normaliseFloat64Arrays(evaluateExpression(xValue, scope), evaluateExpression(yValue, scope));
+
+      // Make sure that we have at least two points to plot (see Note #2 above).
+
+      let nbOfPoints = 0;
+
+      for (let i = 0; i < res.x.length && nbOfPoints < 2; ++i) {
+        if (Number.isFinite(res.x[i]) && Number.isFinite(res.y[i])) {
+          ++nbOfPoints;
+        }
+      }
+
+      return nbOfPoints < 2 ? undefined : res;
+    } catch (error: unknown) {
+      return { error };
+    }
+  };
+
+  // A helper function to get the style of a trace, i.e. markers without a line for a trace that is plotted at the
+  // points of some external data (see externalDataSamples()) and a line otherwise.
+
+  const externalDataTraceStyle = (isExternalDataTrace: boolean): Pick<PlotTrace, 'line' | 'marker'> => {
+    return isExternalDataTrace
+      ? {
+          line: { type: 'none', color: colors.DEFAULT_COLOR },
+          marker: {}
+        }
+      : {
+          line: { color: colors.DEFAULT_COLOR }
+        };
+  };
+
+  // A helper function to evaluate the X and Y values of a trace, i.e. at the points of the external data that it uses,
+  // if any (see externalDataSamples()), and at the VOI values of our simulation otherwise, reporting any issue with it.
+  // Note: a trace is evaluated at the VOI values of our simulation only if it cannot be evaluated at the points of some
+  //       external data, so that we don't evaluate it twice (and throw one of the results away).
+
+  const traceData = (
+    xValue: string,
+    yValue: string,
+    traceNumber: number,
+    plotNumber: number
+  ): { x: math.FloatArray; y: math.FloatArray; isExternalDataTrace: boolean } => {
+    const externalData = externalDataSamples(xValue, yValue);
+
+    if (externalData && !('error' in externalData)) {
+      return { ...externalData, isExternalDataTrace: true };
+    }
+
+    const nbOfIssues = issues.length;
+    let x: math.FloatArray = common.EMPTY_FLOAT64_ARRAY;
+
+    try {
+      x = evaluateExpression(xValue, modelScope);
+    } catch (error: unknown) {
+      issues.push({
+        type: locApi.IssueType.ERROR,
+        description: `An error occurred while evaluating the X value of trace ${traceNumber} of plot ${plotNumber} (${common.formatMessage(common.formatError(error), false)}).`
+      });
+    }
+
+    let y: math.FloatArray = common.EMPTY_FLOAT64_ARRAY;
+
+    try {
+      y = evaluateExpression(yValue, modelScope);
+    } catch (error: unknown) {
+      issues.push({
+        type: locApi.IssueType.ERROR,
+        description: `An error occurred while evaluating the Y value of trace ${traceNumber} of plot ${plotNumber} (${common.formatMessage(common.formatError(error), false)}).`
+      });
+    }
+
+    // Let people know, albeit only in the console, if our trace could be evaluated at the VOI values of our simulation
+    // but not at the points of its external data since it would otherwise be plotted as a line without any explanation.
+    // Note: we don't report this as an issue since doing so would replace all our plots with our issues while our trace
+    //       can still be plotted. Also, should our trace not be evaluable at the VOI values of our simulation either,
+    //       then the corresponding issue has already been reported (see above).
+
+    if (externalData && issues.length === nbOfIssues) {
+      console.warn(
+        `OpenCOR: trace ${traceNumber} of plot ${plotNumber} could not be evaluated at the points of its external data, so it is plotted as a line:`,
+        common.formatError(externalData.error)
+      );
+    }
+
+    return { ...normaliseFloat64Arrays(x, y), isExternalDataTrace: false };
+  };
+
   const newLiveData: PlotData[] = [];
 
   for (let i = 0; i < actualUiJson.value.output.plots.length; ++i) {
@@ -1917,47 +2437,25 @@ const runSimulation = async (currentSimulationGeneration: number): Promise<void>
 
     if (!plot) {
       newLiveData[i] = {
-        xAxisTitle: '',
-        yAxisTitle: '',
+        xAxis: { title: '' },
+        yAxis: { title: '' },
         traces: []
       };
 
       continue;
     }
 
-    let xMain: math.FloatArray = common.EMPTY_FLOAT64_ARRAY;
-
-    try {
-      xMain = evaluateExpression(plot.xValue, modelScope);
-    } catch (error: unknown) {
-      issues.push({
-        type: locApi.IssueType.ERROR,
-        description: `An error occurred while evaluating the X value of trace 1 of plot ${i + 1} (${common.formatMessage(common.formatError(error), false)}).`
-      });
-    }
-
-    let yMain: math.FloatArray = common.EMPTY_FLOAT64_ARRAY;
-
-    try {
-      yMain = evaluateExpression(plot.yValue, modelScope);
-    } catch (error: unknown) {
-      issues.push({
-        type: locApi.IssueType.ERROR,
-        description: `An error occurred while evaluating the Y value of trace 1 of plot ${i + 1} (${common.formatMessage(common.formatError(error), false)}).`
-      });
-    }
-
-    const normalisedMain = normaliseFloat64Arrays(xMain, yMain);
+    const mainTraceData = traceData(plot.xValue, plot.yValue, 1, i + 1);
 
     const traces: PlotTrace[] = [
       {
         traceId: `plot_${i}::trace_0`,
         name: vueCommon.traceName(plot.name, plot.xValue, plot.yValue),
         xValue: plot.xValue,
-        x: normalisedMain.x,
+        x: mainTraceData.x,
         yValue: plot.yValue,
-        y: normalisedMain.y,
-        color: colors.DEFAULT_COLOR
+        y: mainTraceData.y,
+        ...externalDataTraceStyle(mainTraceData.isExternalDataTrace)
       }
     ];
 
@@ -1972,44 +2470,31 @@ const runSimulation = async (currentSimulationGeneration: number): Promise<void>
         continue;
       }
 
-      let xAdditional: math.FloatArray = common.EMPTY_FLOAT64_ARRAY;
-
-      try {
-        xAdditional = evaluateExpression(additionalTrace.xValue, modelScope);
-      } catch (error: unknown) {
-        issues.push({
-          type: locApi.IssueType.ERROR,
-          description: `An error occurred while evaluating the X value of trace ${additionalTraceIndex + 2} of plot ${i + 1} (${common.formatMessage(common.formatError(error), false)}).`
-        });
-      }
-
-      let yAdditional: math.FloatArray = common.EMPTY_FLOAT64_ARRAY;
-
-      try {
-        yAdditional = evaluateExpression(additionalTrace.yValue, modelScope);
-      } catch (error: unknown) {
-        issues.push({
-          type: locApi.IssueType.ERROR,
-          description: `An error occurred while evaluating the Y value of trace ${additionalTraceIndex + 2} of plot ${i + 1} (${common.formatMessage(common.formatError(error), false)}).`
-        });
-      }
-
-      const normalisedAdditional = normaliseFloat64Arrays(xAdditional, yAdditional);
+      const additionalTraceData = traceData(
+        additionalTrace.xValue,
+        additionalTrace.yValue,
+        additionalTraceIndex + 2,
+        i + 1
+      );
 
       traces.push({
         traceId: `plot_${i}::trace_${additionalTraceIndex + 1}`,
         name: vueCommon.traceName(additionalTrace.name, additionalTrace.xValue, additionalTrace.yValue),
         xValue: additionalTrace.xValue,
-        x: normalisedAdditional.x,
+        x: additionalTraceData.x,
         yValue: additionalTrace.yValue,
-        y: normalisedAdditional.y,
-        color: colors.DEFAULT_COLOR
+        y: additionalTraceData.y,
+        ...externalDataTraceStyle(additionalTraceData.isExternalDataTrace)
       });
     }
 
+    // Our axis titles come from our UI JSON file, so, like our trace names, they may contain a little HTML (e.g.,
+    // "<i>I<sub>Na</sub></i> (pA/pF)"). This is why we don't escape them, unlike in the Simulation Experiment standard
+    // view where they are the names of model variables, and let our plot sanitise them instead.
+
     newLiveData[i] = {
-      xAxisTitle: plot.xAxisTitle,
-      yAxisTitle: plot.yAxisTitle,
+      xAxis: { title: plot.xAxisTitle },
+      yAxis: { title: plot.yAxisTitle },
       traces
     };
   }
@@ -2154,60 +2639,6 @@ vue.watch(
   },
   { flush: 'sync' }
 );
-
-// Margins-related event handlers.
-
-const onMarginsUpdated = (plotId: string, newMargins: PlotMargins): void => {
-  margins[plotId] = newMargins;
-
-  let marginCount = 0;
-  let maxLeft = 0;
-  let maxRight = 0;
-
-  for (const key in margins) {
-    const margin = margins[key];
-
-    if (!margin) {
-      continue;
-    }
-
-    ++marginCount;
-
-    maxLeft = Math.max(maxLeft, margin.left);
-    maxRight = Math.max(maxRight, margin.right);
-  }
-
-  if (marginCount !== actualUiJson.value.output.plots.length) {
-    compMargins.value = undefined;
-
-    return;
-  }
-
-  // Update our shared margins, but only if they have actually changed since updating them means that all our plots get
-  // relaid out.
-
-  if (compMargins.value?.left === maxLeft && compMargins.value?.right === maxRight) {
-    return;
-  }
-
-  compMargins.value = {
-    left: maxLeft,
-    right: maxRight
-  };
-};
-
-const onResetMargins = (): void => {
-  // Note: our plots only emit their margins when they change, so we must ask them to emit them again. Unsetting our
-  //       shared margins would get our plots to do so, but only if we had some shared margins (e.g., not if some plot
-  //       hadn't emitted its margins yet or if a plot was removed while there were some simulation issues).
-
-  margins = {};
-  compMargins.value = undefined;
-
-  for (const graphPanelRef of Object.values(graphPanelRefs.value)) {
-    graphPanelRef?.resetMargins();
-  }
-};
 
 // Runs-related event handlers
 
@@ -2725,16 +3156,6 @@ const onSettingsOk = (updatedSettings: SimulationExperimentInteractiveViewSettin
   // Update the simulation with the new UI JSON settings.
 
   updateSimulation();
-
-  // Reset the margins of our various plots.
-  // Note #1: this is needed when the number of plots changes or when a simulation couldn't originally be run and now it
-  //          can be run with the new settings. Without this, the plots will start with incorrect margins before they
-  //          get updated which results in some flashing.
-  // Note #2: we reset them even if the simulation has some issues since those issues may get resolved without our
-  //          settings being changed (e.g., by changing an input), in which case our plots would otherwise be shown with
-  //          the margins from before our settings were changed (see onMarginsUpdated()).
-
-  onResetMargins();
 };
 
 // Update the simulation following a change to one of our inputs.

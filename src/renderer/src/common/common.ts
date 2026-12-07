@@ -193,8 +193,8 @@ export const isAbsoluteFilePath = (filePath: string): boolean => {
 
 // A method to determine whether, in OpenCOR, a file only exists in memory, i.e. whether its path is neither a URL nor
 // an absolute path. This is the case for a file opened using a data URL (see isDataUrlFileName()) and for a dropped
-// file that has no path (e.g., a file dragged from a Web browser or from a ZIP file viewer), which is known by a made-up
-// name (see DROPPED_FILE_PREFIX). Either way, such a file can only be reopened during the current session (see
+// file that has no path (e.g., a file dragged from a Web browser or from a ZIP file viewer), which is known by a
+// made-up name (see DROPPED_FILE_PREFIX). Either way, such a file can only be reopened during the current session (see
 // OpenCOR.addRecentFile()).
 
 export const isInMemoryFilePath = (filePath: string): boolean => {
