@@ -2000,10 +2000,10 @@ const runSimulation = async (currentSimulationGeneration: number): Promise<void>
   //          do for the simulation data (see simulationDataValue()). The WASM heap is currently a SharedArrayBuffer, so
   //          the view doesn't get detached when the WASM heap grows, but it would (resulting in all-NaN traces) if
   //          libOpenCOR was ever built without shared memory. With the C++ version of libOpenCOR, we own a copy.
-  // Note #3: we only retrieve the VOI values of our simulation if we have some external data since they are not needed
-  //          otherwise and retrieving them means copying them (see Note #2 above), which is costly for a simulation
-  //          that has a lot of data points, all the more so since our simulation is run every time one of our
-  //          simulation inputs changes.
+  // Note #3: we only retrieve the VOI values of our simulation if some external data is used by our plots since they
+  //          are not needed otherwise and retrieving them means copying them (see Note #2 above), which is costly for a
+  //          simulation that has a lot of data points, all the more so since our simulation is run every time one of
+  //          our simulation inputs changes.
 
   // Determine the data IDs (i.e. model and external data IDs) that are used by our plots.
   // Note: the identifiers of an expression also include the names of the functions and constants that it uses, but a
@@ -2025,8 +2025,16 @@ const runSimulation = async (currentSimulationGeneration: number): Promise<void>
     }
   }
 
+  // Determine the external data files that are used by our plots.
+  // Note: an external data file that is not used by any of our plots is skipped, so that an issue with it (e.g., a VOI
+  //       expression that doesn't result in one VOI value per data point) doesn't prevent our plots from being shown.
+
+  const usedExternalData = (actualUiJson.value.output.externalData ?? []).filter((externalDataItem) =>
+    externalDataItem.data.some((dataItem) => usedDataIds.has(dataItem.id))
+  );
+
   const simulationVoi =
-    instanceTask && actualUiJson.value.output.externalData?.length
+    instanceTask && usedExternalData.length
       ? locApi.cppVersion()
         ? instanceTask.voi()
         : new Float64Array(instanceTask.voi())
@@ -2089,14 +2097,7 @@ const runSimulation = async (currentSimulationGeneration: number): Promise<void>
   };
 
   if (instanceTask) {
-    for (const externalDataItem of actualUiJson.value.output.externalData ?? []) {
-      // Skip an external data file that is not used by any of our plots, so that an issue with it (e.g., a VOI
-      // expression that doesn't result in one VOI value per data point) doesn't prevent our plots from being shown.
-
-      if (!externalDataItem.data.some((dataItem) => usedDataIds.has(dataItem.id))) {
-        continue;
-      }
-
+    for (const externalDataItem of usedExternalData) {
       try {
         const voiValues = externalDataItem.voiValues;
         const voiExpression = externalDataItem.voiExpression?.trim();
