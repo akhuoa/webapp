@@ -2254,7 +2254,7 @@ const runSimulation = async (currentSimulationGeneration: number): Promise<void>
   // Note #3: the values of our model are interpolated at most once for a given external data file.
   // Note #4: should an expression fail to be evaluated at the points of some external data, then its trace is plotted
   //          as a line, like any other trace, since it is then evaluated at the VOI values of our simulation, which
-  //          reports any issue with it (see traceData()).
+  //          reports any issue with it or, if there is none, warns about our failure in the console (see traceData()).
   // Note #5: a trace gets the same values at the points of some external data as at the VOI values of our simulation
   //          only because all the functions that an expression can use are element-wise (see ALLOWED_FUNCTIONS in
   //          math.ts), e.g., max(V) fails while max(V, d1) works.
@@ -2264,7 +2264,7 @@ const runSimulation = async (currentSimulationGeneration: number): Promise<void>
   const externalDataSamples = (
     xValue: string,
     yValue: string
-  ): { x: math.FloatArray; y: math.FloatArray } | undefined => {
+  ): { x: math.FloatArray; y: math.FloatArray } | { error: unknown } | undefined => {
     const identifiers = new Set([...math.expressionIdentifiers(xValue), ...math.expressionIdentifiers(yValue)]);
     let samples: ExternalDataSamples | undefined;
 
@@ -2343,8 +2343,8 @@ const runSimulation = async (currentSimulationGeneration: number): Promise<void>
       }
 
       return nbOfPoints < 2 ? undefined : res;
-    } catch {
-      return undefined;
+    } catch (error: unknown) {
+      return { error };
     }
   };
 
@@ -2375,10 +2375,11 @@ const runSimulation = async (currentSimulationGeneration: number): Promise<void>
   ): { x: math.FloatArray; y: math.FloatArray; isExternalDataTrace: boolean } => {
     const externalData = externalDataSamples(xValue, yValue);
 
-    if (externalData) {
+    if (externalData && !('error' in externalData)) {
       return { ...externalData, isExternalDataTrace: true };
     }
 
+    const nbOfIssues = issues.length;
     let x: math.FloatArray = common.EMPTY_FLOAT64_ARRAY;
 
     try {
@@ -2399,6 +2400,19 @@ const runSimulation = async (currentSimulationGeneration: number): Promise<void>
         type: locApi.IssueType.ERROR,
         description: `An error occurred while evaluating the Y value of trace ${traceNumber} of plot ${plotNumber} (${common.formatMessage(common.formatError(error), false)}).`
       });
+    }
+
+    // Let people know, albeit only in the console, if our trace could be evaluated at the VOI values of our simulation
+    // but not at the points of its external data since it would otherwise be plotted as a line without any explanation.
+    // Note: we don't report this as an issue since doing so would replace all our plots with our issues while our trace
+    //       can still be plotted. Also, should our trace not be evaluable at the VOI values of our simulation either,
+    //       then the corresponding issue has already been reported (see above).
+
+    if (externalData && issues.length === nbOfIssues) {
+      console.warn(
+        `OpenCOR: trace ${traceNumber} of plot ${plotNumber} could not be evaluated at the points of its external data, so it is plotted as a line:`,
+        common.formatError(externalData.error)
+      );
     }
 
     return { ...normaliseFloat64Arrays(x, y), isExternalDataTrace: false };
