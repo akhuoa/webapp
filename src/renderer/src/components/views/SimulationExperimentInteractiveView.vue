@@ -2005,6 +2005,24 @@ const runSimulation = async (currentSimulationGeneration: number): Promise<void>
   //          that has a lot of data points, all the more so since our simulation is run every time one of our
   //          simulation inputs changes.
 
+  // Determine the data IDs (i.e. model and external data IDs) that are used by our plots.
+
+  const usedDataIds = new Set<string>();
+
+  for (const plot of actualUiJson.value.output.plots) {
+    const expressions = [plot.xValue, plot.yValue];
+
+    for (const additionalTrace of plot.additionalTraces ?? []) {
+      expressions.push(additionalTrace.xValue, additionalTrace.yValue);
+    }
+
+    for (const expression of expressions) {
+      for (const identifier of math.expressionIdentifiers(expression ?? '')) {
+        usedDataIds.add(identifier);
+      }
+    }
+  }
+
   const simulationVoi =
     instanceTask && actualUiJson.value.output.externalData?.length
       ? locApi.cppVersion()
@@ -2070,6 +2088,13 @@ const runSimulation = async (currentSimulationGeneration: number): Promise<void>
 
   if (instanceTask) {
     for (const externalDataItem of actualUiJson.value.output.externalData ?? []) {
+      // Skip an external data file that is not used by any of our plots, so that an issue with it (e.g., a VOI
+      // expression that doesn't result in one VOI value per data point) doesn't prevent our plots from being shown.
+
+      if (!externalDataItem.data.some((dataItem) => usedDataIds.has(dataItem.id))) {
+        continue;
+      }
+
       try {
         const voiValues = externalDataItem.voiValues;
         const voiExpression = externalDataItem.voiExpression?.trim();
@@ -2154,26 +2179,10 @@ const runSimulation = async (currentSimulationGeneration: number): Promise<void>
   });
 
   // Update our scope with the latest simulation data.
-  // Note: we only retrieve the simulation data that is used by our plots since retrieving simulation data means copying
-  //       it (see simulationDataValue()), which can be costly for large simulations.
+  // Note: we only retrieve the simulation data that is used by our plots (see usedDataIds) since retrieving simulation
+  //       data means copying it (see simulationDataValue()), which can be costly for large simulations.
 
   if (instanceTask) {
-    const usedDataIds = new Set<string>();
-
-    for (const plot of actualUiJson.value.output.plots) {
-      const expressions = [plot.xValue, plot.yValue];
-
-      for (const additionalTrace of plot.additionalTraces ?? []) {
-        expressions.push(additionalTrace.xValue, additionalTrace.yValue);
-      }
-
-      for (const expression of expressions) {
-        for (const identifier of math.expressionIdentifiers(expression ?? '')) {
-          usedDataIds.add(identifier);
-        }
-      }
-    }
-
     for (const data of actualUiJson.value.output.data) {
       const info = idToInfo.get(data.id);
 
