@@ -6,21 +6,24 @@
         <span v-if="entry.version === currentVersion" class="changelog-entry-current">Current</span>
         <span v-if="releaseDate(entry.version)" class="changelog-entry-date">{{ releaseDate(entry.version) }}</span>
       </div>
-      <ul class="changelog-changes">
-        <li v-for="(change, index) in entry.changes" :key="index" class="changelog-change">
-          <span class="change-type" :class="`change-type-${change.type}`" role="img" v-hint="CHANGE_TYPE_LABELS[change.type]">
-            <i :class="`pi ${CHANGE_TYPE_ICONS[change.type]}`" />
-          </span>
-          <span class="changelog-change-description">
-            <template v-for="(part, partIndex) in changelogDescriptionParts(change.description)" :key="partIndex">
-              <code v-if="part.type === 'code'">{{ part.text }}</code>
-              <strong v-else-if="part.type === 'bold'">{{ part.text }}</strong>
-              <em v-else-if="part.type === 'italic'">{{ part.text }}</em>
-              <template v-else>{{ part.text }}</template>
-            </template>
-          </span>
-        </li>
-      </ul>
+      <div class="changelog-groups">
+        <section v-for="group in changeGroups(entry)" :key="group.type" class="changelog-group" :class="`change-type-${group.type}`">
+          <h4 class="changelog-group-title">
+            <i :class="`pi ${CHANGE_TYPE_ICONS[group.type]}`" aria-hidden="true" />
+            {{ CHANGE_TYPE_LABELS[group.type] }}
+          </h4>
+          <ul class="changelog-changes">
+            <li v-for="(description, index) in group.descriptions" :key="index" class="changelog-change">
+              <template v-for="(part, partIndex) in changelogDescriptionParts(description)" :key="partIndex">
+                <code v-if="part.type === 'code'">{{ part.text }}</code>
+                <strong v-else-if="part.type === 'bold'">{{ part.text }}</strong>
+                <em v-else-if="part.type === 'italic'">{{ part.text }}</em>
+                <template v-else>{{ part.text }}</template>
+              </template>
+            </li>
+          </ul>
+        </section>
+      </div>
     </section>
   </div>
 </template>
@@ -29,7 +32,6 @@
 import type { OpenCORChangelogEntry, OpenCORChangelogChangeType } from '../../index';
 
 import { changelogDescriptionParts } from '../common/changelog';
-import { vHint } from '../common/hint';
 import { currentVersion } from '../common/version';
 
 defineProps<{
@@ -48,6 +50,33 @@ const CHANGE_TYPE_ICONS: Record<OpenCORChangelogChangeType, string> = {
   removed: 'pi-minus-circle',
   improved: 'pi-arrow-circle-up',
   fixed: 'pi-wrench'
+};
+
+// The changes of the given entry, grouped by type.
+// Note: the changes of an entry are already sorted by type (see sanitisedChangelog() in changelog.ts), so our groups are
+//       in the same order as our types and the changes of a group remain in the order in which they are listed.
+
+interface ChangeGroup {
+  type: OpenCORChangelogChangeType;
+  descriptions: string[];
+}
+
+const changeGroups = (entry: OpenCORChangelogEntry): ChangeGroup[] => {
+  const res = new Map<OpenCORChangelogChangeType, ChangeGroup>();
+
+  for (const change of entry.changes) {
+    let group = res.get(change.type);
+
+    if (!group) {
+      group = { type: change.type, descriptions: [] };
+
+      res.set(change.type, group);
+    }
+
+    group.descriptions.push(change.description);
+  }
+
+  return [...res.values()];
 };
 
 // The release date of the given version, if it can be determined.
@@ -78,19 +107,33 @@ const releaseDate = (version: string): string => {
 
 <style scoped>
 /**
- * Note: our entries are separated by a line, so that each version can easily be told apart from the next one.
+ * Note #1: our entries are separated by a line, so that each version can easily be told apart from the next one.
+ * Note #2: the header of an entry sticks to the top of the element that scrolls us (e.g., our dialog), so that we always
+ *          know which version the changes that we are reading are for. It therefore needs a background, which is that
+ *          of our dialog by default, but which can be customised using --opencor-changelog-background (e.g., when we
+ *          are shown in a panel, see UpdateAvailableDialog.vue).
+ * Note #3: a header sticks below the top padding of the element that scrolls us, i.e. where the header of our first
+ *          entry is to start with, so that it doesn't move when we start being scrolled. Our changes would, however,
+ *          show through that padding, so a header covers it using a shadow that has its background. That padding is
+ *          the one of the content of our dialog by default (see BaseDialog.vue), but it can be customised using
+ *          --opencor-changelog-scroll-padding (e.g., when we are shown in a panel, see UpdateAvailableDialog.vue).
+ *          Either way, it must be smaller than the space above the header of an entry (see .changelog-entry +
+ *          .changelog-entry), so that the shadow of a header never covers the line that separates two entries.
  */
 
 .changelog {
+  --changelog-background: var(--opencor-changelog-background, var(--p-dialog-background, var(--p-content-background)));
+  --changelog-scroll-padding: var(--opencor-changelog-scroll-padding, var(--opencor-focus-ring-extent, 0px));
+
   display: flex;
   flex-direction: column;
-  gap: 1rem;
+  gap: 1.25rem;
 }
 
 .changelog-entry {
   display: flex;
   flex-direction: column;
-  gap: 0.625rem;
+  gap: 0.5rem;
 }
 
 .changelog-entry + .changelog-entry {
@@ -99,10 +142,16 @@ const releaseDate = (version: string): string => {
 }
 
 .changelog-entry-header {
+  position: sticky;
+  top: 0;
+  z-index: 1;
   display: flex;
   flex-wrap: wrap;
   align-items: baseline;
   gap: 0.25rem 0.5rem;
+  padding: 0.25rem 0;
+  background-color: var(--changelog-background);
+  box-shadow: 0 calc(-1 * var(--changelog-scroll-padding)) 0 var(--changelog-background);
 }
 
 /**
@@ -113,8 +162,8 @@ const releaseDate = (version: string): string => {
 .changelog-entry-version {
   margin: 0;
   color: var(--p-text-color);
-  font-size: 1rem;
-  font-weight: 600;
+  font-size: 1.0625rem;
+  font-weight: 700;
   font-variant-numeric: tabular-nums;
 }
 
@@ -140,35 +189,84 @@ const releaseDate = (version: string): string => {
   font-size: 0.8125rem;
 }
 
+.changelog-groups {
+  display: flex;
+  flex-direction: column;
+  gap: 0.875rem;
+}
+
+/**
+ * Note: a group has the colour of its type (see the change-type-* classes below), which its title and the bullets of
+ *       its changes use, so that the type of a change can be told at a glance.
+ */
+
+.changelog-group {
+  display: flex;
+  flex-direction: column;
+  gap: 0.375rem;
+}
+
+.changelog-group-title {
+  display: inline-flex;
+  align-self: flex-start;
+  align-items: center;
+  gap: 0.375rem;
+  margin: 0;
+  padding: 0.0625rem 0.5rem 0.0625rem 0.375rem;
+  border: 1px solid var(--change-type-border-color);
+  border-radius: 9999px;
+  background-color: var(--change-type-background);
+  color: var(--change-type-color);
+  font-size: 0.6875rem;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  line-height: 1.125rem;
+  text-transform: uppercase;
+}
+
+.changelog-group-title .pi {
+  font-size: 0.75rem;
+}
+
+/**
+ * Note #1: our changes are indented, so that they are clearly under the title of their group.
+ * Note #2: our changes are slightly softer than our bold text, which would otherwise hardly stand out since our text is
+ *          already almost as dark (or as light, in dark mode) as it can be. Their contrast is still well above the
+ *          4.5:1 that WCAG AA requires (i.e. about 5.7:1 in light mode and 11.6:1 in dark mode).
+ */
+
 .changelog-changes {
   display: flex;
   flex-direction: column;
   gap: 0.375rem;
   margin: 0;
-  padding: 0;
+  padding: 0 0 0 1.25rem;
   list-style: none;
 }
 
 .changelog-change {
-  display: flex;
-  align-items: flex-start;
-  gap: 0.625rem;
-}
-
-/**
- * Note #1: our description has the same line height as the height of our change type, so that they are aligned.
- * Note #2: our description is slightly softer than our bold text, which would otherwise hardly stand out since our text
- *          is already almost as dark (or as light, in dark mode) as it can be. Its contrast is still well above the 4.5:1
- *          that WCAG AA requires (i.e. about 5.7:1 in light mode and 11.6:1 in dark mode).
- */
-
-.changelog-change-description {
+  position: relative;
   min-width: 0;
-  color: color-mix(in srgb, var(--p-text-color) 80%, var(--p-content-background));
+  color: color-mix(in srgb, var(--p-text-color) 80%, var(--changelog-background));
   line-height: 1.375rem;
 }
 
-.changelog-change-description strong {
+/**
+ * Note: our bullet is vertically centred on the first line of our change.
+ */
+
+.changelog-change::before {
+  content: "";
+  position: absolute;
+  top: calc((1.375rem - 0.375rem) / 2);
+  left: -0.875rem;
+  width: 0.375rem;
+  height: 0.375rem;
+  border-radius: 9999px;
+  background-color: var(--change-type-color);
+}
+
+.changelog-change strong {
   color: var(--p-text-color);
   font-weight: 700;
 }
@@ -179,7 +277,7 @@ const releaseDate = (version: string): string => {
  *       change the height of the line that it is on.
  */
 
-.changelog-change-description code {
+.changelog-change code {
   padding: 0.0625rem 0.3125rem;
   border: 1px solid var(--p-content-border-color);
   border-radius: 0.25rem;
@@ -190,42 +288,27 @@ const releaseDate = (version: string): string => {
   overflow-wrap: anywhere;
 }
 
-.change-type {
-  display: inline-flex;
-  flex-shrink: 0;
-  align-items: center;
-  justify-content: center;
-  width: 1.375rem;
-  height: 1.375rem;
-  border: 1px solid;
-  border-radius: 9999px;
-}
-
-.change-type .pi {
-  font-size: 0.75rem;
-}
-
 .change-type-added {
-  background-color: var(--opencor-success-background);
-  border-color: var(--opencor-success-border-color);
-  color: var(--opencor-success-color);
+  --change-type-background: var(--opencor-success-background);
+  --change-type-border-color: var(--opencor-success-border-color);
+  --change-type-color: var(--opencor-success-color);
 }
 
 .change-type-removed {
-  background-color: var(--opencor-error-background);
-  border-color: var(--opencor-error-border-color);
-  color: var(--opencor-error-color);
+  --change-type-background: var(--opencor-error-background);
+  --change-type-border-color: var(--opencor-error-border-color);
+  --change-type-color: var(--opencor-error-color);
 }
 
 .change-type-improved {
-  background-color: var(--opencor-info-background);
-  border-color: var(--opencor-info-border-color);
-  color: var(--opencor-info-color);
+  --change-type-background: var(--opencor-info-background);
+  --change-type-border-color: var(--opencor-info-border-color);
+  --change-type-color: var(--opencor-info-color);
 }
 
 .change-type-fixed {
-  background-color: var(--opencor-warn-background);
-  border-color: var(--opencor-warn-border-color);
-  color: var(--opencor-warn-color);
+  --change-type-background: var(--opencor-warn-background);
+  --change-type-border-color: var(--opencor-warn-border-color);
+  --change-type-color: var(--opencor-warn-color);
 }
 </style>

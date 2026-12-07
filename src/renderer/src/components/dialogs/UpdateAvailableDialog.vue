@@ -180,7 +180,15 @@ const onShow = (): void => {
   gap: 0.5rem;
 }
 
+/**
+ * Note: our changes box is a panel, so the sticky headers of our changelog must have its background and take its
+ *       top padding into account (see ChangelogComponent.vue).
+ */
+
 .update-changes-box {
+  --opencor-changelog-background: var(--p-content-background);
+  --opencor-changelog-scroll-padding: 0.75rem;
+
   max-height: 16rem;
   overflow-y: auto;
   scrollbar-width: thin;
