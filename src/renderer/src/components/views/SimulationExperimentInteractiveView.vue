@@ -2462,6 +2462,10 @@ const runSimulation = async (currentSimulationGeneration: number): Promise<void>
       });
     }
 
+    // Our axis titles come from our UI JSON file, so, like our trace names, they may contain a little HTML (e.g.,
+    // "<i>I<sub>Na</sub></i> (pA/pF)"). This is why we don't escape them, unlike in the Simulation Experiment standard
+    // view where they are the names of model variables, and let our plot sanitise them instead.
+
     newLiveData[i] = {
       xAxis: { title: plot.xAxisTitle },
       yAxis: { title: plot.yAxisTitle },
