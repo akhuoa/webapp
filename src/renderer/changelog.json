@@ -1,5 +1,42 @@
 [
   {
+    "version": "1.20261207.0",
+    "changes": [
+      {
+        "type": "added",
+        "description": "In the Interactive Simulation Experiment view, the X and Y axes of the graph panels that plot the same values are now linked, i.e. zooming or panning one graph panel also zooms or pans the others, and hovering one graph panel also shows its hover tooltip in the others. Linked axes can be unlinked using the new Linked item of the X axis and Y axis submenus of the context menu of a graph panel."
+      },
+      {
+        "type": "added",
+        "description": "The context menu of a graph panel can now show or hide its legend and its grid lines, and show or hide the hover tooltips of the graph panels that are linked to it."
+      },
+      {
+        "type": "improved",
+        "description": "In the Interactive Simulation Experiment view, external data is now plotted as markers at its own sample points rather than as a line at the simulation's points, and only within the simulation's range (unless fewer than two of its points are within that range, in which case it is plotted as a line)."
+      },
+      {
+        "type": "improved",
+        "description": "In the Interactive Simulation Experiment view, the X axes of the graph panels now always line up, and an external data file that is not used by any graph panel is now ignored."
+      },
+      {
+        "type": "improved",
+        "description": "Hover tooltips are now only shown for visible graph panels, no longer overlap one another, and follow their graph panel when the page is scrolled or the window resized."
+      },
+      {
+        "type": "improved",
+        "description": "Upgraded libOpenCOR to version 2.20261205.0, which includes libCellML 2026-12-05."
+      },
+      {
+        "type": "fixed",
+        "description": "In the Interactive Simulation Experiment view, a blank X or Y value and a VOI expression that doesn't result in one VOI value per data point of some external data are now reported as issues, and an invalid UI JSON file whose traces have no X or Y value no longer breaks the view."
+      },
+      {
+        "type": "fixed",
+        "description": "In the Interactive Simulation Experiment view, external data whose VOI has some non-finite values (e.g., NaN or infinity) or is only slightly off the simulation's range is now correctly plotted."
+      }
+    ]
+  },
+  {
     "version": "1.20261130.1",
     "changes": [
       {
