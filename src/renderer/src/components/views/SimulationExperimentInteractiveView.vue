@@ -735,19 +735,16 @@ const axisSyncGroups = (axis: PlotAxisName, oldAxisSyncGroups: AxisSyncGroups | 
 
     return JSON.stringify([...values].sort());
   };
+  const plotsValues = plots.map((plot) => (plot ? plotValue(plot) : undefined));
   const valueCounts = new Map<string, number>();
 
-  for (const plot of plots) {
-    const value = plot ? plotValue(plot) : undefined;
-
+  for (const value of plotsValues) {
     if (value !== undefined) {
       valueCounts.set(value, (valueCounts.get(value) ?? 0) + 1);
     }
   }
 
-  const plotsGroups = plots.map((plot) => {
-    const value = plot ? plotValue(plot) : undefined;
-
+  const plotsGroups = plotsValues.map((value) => {
     if (value === undefined || (valueCounts.get(value) ?? 0) < 2) {
       return undefined;
     }
