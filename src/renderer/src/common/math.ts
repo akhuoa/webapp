@@ -119,6 +119,17 @@ const ALLOWED_FUNCTIONS = new Set([
   'pi'
 ]);
 
+// A helper function to determine whether a name is reserved, i.e. whether it is the name of a function or constant that
+// can be used in an expression.
+// Note: a data ID must not be a reserved name since it would otherwise shadow the corresponding function or constant
+//       when evaluating an expression (i.e. Math.js looks up a name in the scope first). It also means that the
+//       identifiers of an expression that are not reserved names are those of the data that it uses (see
+//       validateUiJson() in locUiJsonApi.ts and runSimulation() in SimulationExperimentInteractiveView.vue).
+
+export const isReservedName = (name: string): boolean => {
+  return ALLOWED_FUNCTIONS.has(name);
+};
+
 // Our Math.js instance.
 // Note: creating a Math.js instance is expensive, so we create it once and share it between all our Float64ArrayMath
 //       objects. Also, we create it lazily since Math.js is loaded asynchronously (see dependencies.ts).

@@ -28,7 +28,7 @@
       },
       {
         "type": "fixed",
-        "description": "In the Interactive Simulation Experiment view, a blank X or Y value and a VOI expression that doesn't result in one VOI value per data point of some external data are now reported as issues, and an invalid UI JSON file whose traces have no X or Y value no longer breaks the view."
+        "description": "In the Interactive Simulation Experiment view, a blank X or Y value, a simulation or external data ID that is the name of a function or a constant (e.g., sin), and a VOI expression that doesn't result in one VOI value per data point of some external data are now reported as issues, and an invalid UI JSON file whose traces have no X or Y value no longer breaks the view."
       },
       {
         "type": "fixed",

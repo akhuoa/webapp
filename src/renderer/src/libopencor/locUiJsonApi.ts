@@ -1,5 +1,6 @@
 import * as common from '../common/common';
 import * as dependencies from '../common/dependencies';
+import * as math from '../common/math';
 
 import { IssueType, type Issue } from './locLoggerApi';
 
@@ -1057,6 +1058,15 @@ export const validateUiJson = (uiJson: UiJson | undefined, options?: ValidateUiJ
       }
 
       outputIdUsed.add(outputData.id);
+
+      if (math.isReservedName(outputData.id)) {
+        res.push(
+          uiJsonIssue(
+            `a simulation data ID must not be the name of a function or constant ('${outputData.id}' is one).`,
+            outputDataPath('id')
+          )
+        );
+      }
     }
 
     if (
@@ -1165,6 +1175,15 @@ export const validateUiJson = (uiJson: UiJson | undefined, options?: ValidateUiJ
         }
 
         outputIdUsed.add(outputExternalDataEntry.id);
+
+        if (math.isReservedName(outputExternalDataEntry.id)) {
+          res.push(
+            uiJsonIssue(
+              `an external data ID must not be the name of a function or constant ('${outputExternalDataEntry.id}' is one).`,
+              outputExternalDataEntryPath('id')
+            )
+          );
+        }
       }
 
       if (
