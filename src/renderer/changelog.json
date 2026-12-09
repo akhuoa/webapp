@@ -1,5 +1,14 @@
 [
   {
+    "version": "1.20261209.0",
+    "changes": [
+      {
+        "type": "improved",
+        "description": "In the **Interactive Simulation Experiment** view, moving the legend of a graph panel (using its context menu) now also moves the legends of the other graph panels, so that their plotting areas stay lined up."
+      }
+    ]
+  },
+  {
     "version": "1.20261207.0",
     "changes": [
       {
