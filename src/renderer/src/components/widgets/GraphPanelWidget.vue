@@ -6,6 +6,7 @@
       :xAxisSync="xAxisSync"
       :yAxisSync="yAxisSync"
       :showLegend="showLegend"
+      :syncLegendPosition="syncLegendPosition"
       :live="live"
       :theme="theme.useLightMode() ? 'light' : 'dark'"
       :appendTo="appendTarget"
@@ -60,10 +61,12 @@ withDefaults(
     yAxisSync?: PlotGroup;
     contextMenuItems?: (items: ContextMenuItem[]) => ContextMenuItem[];
     showLegend?: boolean;
+    syncLegendPosition?: boolean;
     live?: boolean;
   }>(),
   {
     showLegend: true,
+    syncLegendPosition: false,
     live: false
   }
 );

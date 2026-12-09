@@ -196,9 +196,11 @@
             </SplitterPanel>
             <SplitterPanel class="plots-column relative flex flex-col min-h-0" :size="sidePanelSizes[1]">
               <!--
-              Note: our plots share the height of our plots column, but they cannot get smaller than a minimum height
-                    (e.g., when there are many of them, or in our narrow layout), in which case our plots column
-                    scrolls.
+              Note #1: our plots share the height of our plots column, but they cannot get smaller than a minimum height
+                       (e.g., when there are many of them, or in our narrow layout), in which case our plots column
+                       scrolls.
+              Note #2: our plots are stacked, so the plots whose X axes are linked share their legend position, so that
+                       moving the legend of one of them moves those of the others, keeping their legends lined up.
               -->
               <div class="flex flex-col grow gap-2 min-h-0 overflow-y-auto" :class="{ 'invisible pointer-events-none': simulationIssues.length }">
                 <GraphPanelWidget
@@ -208,6 +210,7 @@
                   :xAxisAlign="plotsXAxisAlignGroup"
                   :xAxisSync="linkedAxisSyncGroup(plotsXAxisSyncGroups[index])"
                   :yAxisSync="linkedAxisSyncGroup(plotsYAxisSyncGroups[index])"
+                  syncLegendPosition
                   :contextMenuItems="plotContextMenuItemsCallback(index)"
                   :data="compData[index] || { traces: [] }"
                 />
