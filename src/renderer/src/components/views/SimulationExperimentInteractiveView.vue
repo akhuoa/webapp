@@ -686,12 +686,14 @@ const plotsXAxisAlignGroup = Symbol('plotsXAxisAlignGroup');
 
 // The legend position of our plots, which they all share since their X axes are aligned (see plotsXAxisAlignGroup), so
 // that their plotting areas stay lined up.
-// Note: we don't rely on the syncLegendPosition prop of our plots since it only works within an xAxisSync group, i.e.
-//       among the plots whose X axes are linked. So, a plot with different X values (e.g., a phase plot) or whose X
-//       axis got unlinked would keep its own legend position, and its plotting area would no longer be lined up with
-//       those of the other plots.
+// Note #1: we don't rely on the syncLegendPosition prop of our plots since it only works within an xAxisSync group,
+//          i.e. among the plots whose X axes are linked. So, a plot with different X values (e.g., a phase plot) or
+//          whose X axis got unlinked would keep its own legend position, and its plotting area would no longer be lined
+//          up with those of the other plots.
+// Note #2: our legend position is undefined until the legend of one of our plots gets moved, so that our plots start
+//          with the default legend position of @opencor/plot, just like in our Standard view.
 
-const plotsLegendPosition = vue.ref<PlotLegendPosition>('right');
+const plotsLegendPosition = vue.ref<PlotLegendPosition>();
 
 // The groups of plots whose X (or Y) axes are to be linked (i.e. synchronised), i.e. our plots that share the same X
 // (or Y) values, so that zooming or panning one of them along that axis does the same to the others. For example, our
