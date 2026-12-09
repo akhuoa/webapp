@@ -44,6 +44,13 @@ jobs:
         uses: actions/checkout@v7
       - name: Install CMake and Ninja
         uses: lukka/get-cmake@latest
+      - name: Install Node.js
+        if: ${{ matrix.name != 'Code formatting' && matrix.name != 'Linting' && matrix.name != 'Type checking' }}
+        # cmake-js, which we use to build libOpenCOR.node, is run using Node.js and requires a recent version of it (see
+        # the "engines" field in its package.json), which is not necessarily the version that comes with our runners.
+        uses: actions/setup-node@v7
+        with:
+          node-version: 'lts/*'
       - name: Install bun
         uses: oven-sh/setup-bun@v2
       - name: OpenCOR dependencies
