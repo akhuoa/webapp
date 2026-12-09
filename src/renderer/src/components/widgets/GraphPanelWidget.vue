@@ -6,6 +6,7 @@
       :xAxisSync="xAxisSync"
       :yAxisSync="yAxisSync"
       :showLegend="showLegend"
+      v-model:legendPosition="legendPosition"
       :live="live"
       :theme="theme.useLightMode() ? 'light' : 'dark'"
       :appendTo="appendTarget"
@@ -37,7 +38,8 @@ import type {
   PlotCsvExportEvent,
   PlotData,
   PlotGroup,
-  PlotImageExportEvent
+  PlotImageExportEvent,
+  PlotLegendPosition
 } from '@opencor/plot';
 import type { MenuItem } from 'primevue/menuitem';
 import * as vue from 'vue';
@@ -67,6 +69,11 @@ withDefaults(
     live: false
   }
 );
+
+// Where our legend is, which our parent can keep in sync using v-model:legendPosition (e.g., to share it with other
+// plots), and which is otherwise where our plot puts it by default.
+
+const legendPosition = defineModel<PlotLegendPosition>('legendPosition');
 
 const OpenCORPlot = dependencies._opencorPlot as typeof OpenCORPlotComponent;
 const rootRef = vue.shallowRef<HTMLElement | null>(null);

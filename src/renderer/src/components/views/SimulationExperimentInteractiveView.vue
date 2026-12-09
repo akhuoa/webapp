@@ -196,9 +196,11 @@
             </SplitterPanel>
             <SplitterPanel class="plots-column relative flex flex-col min-h-0" :size="sidePanelSizes[1]">
               <!--
-              Note: our plots share the height of our plots column, but they cannot get smaller than a minimum height
-                    (e.g., when there are many of them, or in our narrow layout), in which case our plots column
-                    scrolls.
+              Note #1: our plots share the height of our plots column, but they cannot get smaller than a minimum height
+                       (e.g., when there are many of them, or in our narrow layout), in which case our plots column
+                       scrolls.
+              Note #2: our plots are stacked, so they all share the same legend position (see plotsLegendPosition), so
+                       that moving the legend of one of them moves those of the others, keeping their legends lined up.
               -->
               <div class="flex flex-col grow gap-2 min-h-0 overflow-y-auto" :class="{ 'invisible pointer-events-none': simulationIssues.length }">
                 <GraphPanelWidget
@@ -208,6 +210,7 @@
                   :xAxisAlign="plotsXAxisAlignGroup"
                   :xAxisSync="linkedAxisSyncGroup(plotsXAxisSyncGroups[index])"
                   :yAxisSync="linkedAxisSyncGroup(plotsYAxisSyncGroups[index])"
+                  v-model:legendPosition="plotsLegendPosition"
                   :contextMenuItems="plotContextMenuItemsCallback(index)"
                   :data="compData[index] || { traces: [] }"
                 />
@@ -270,7 +273,7 @@
 </template>
 
 <script setup lang="ts">
-import type { ContextMenuAction, ContextMenuItem, PlotData, PlotTrace } from '@opencor/plot';
+import type { ContextMenuAction, ContextMenuItem, PlotData, PlotLegendPosition, PlotTrace } from '@opencor/plot';
 import * as vueusecore from '@vueuse/core';
 import Popover from 'primevue/popover';
 import * as vue from 'vue';
@@ -680,6 +683,20 @@ vue.watch(isSimulating, onIsSimulatingChanged);
 // this instance of our view).
 
 const plotsXAxisAlignGroup = Symbol('plotsXAxisAlignGroup');
+
+// The legend position of our plots, which they all share since their X axes are aligned (see plotsXAxisAlignGroup), so
+// that their plotting areas stay lined up.
+// Note #1: we don't rely on the syncLegendPosition prop of our plots since it only works within an xAxisSync group,
+//          i.e. among the plots whose X axes are linked. So, a plot with different X values (e.g., a phase plot) or
+//          whose X axis got unlinked would keep its own legend position, and its plotting area would no longer be lined
+//          up with those of the other plots.
+// Note #2: our legend position is undefined until the legend of one of our plots gets moved, so that our plots start
+//          with the default legend position of @opencor/plot, just like in our Standard view.
+// Note #3: our legend position is deliberately kept when our settings get changed (e.g., when some plots are added,
+//          removed or replaced), just like whether the axes of our plots are unlinked (see unlinkedAxisSyncGroups), but
+//          it is not saved, just like in our Standard view, since it is a viewing preference rather than a setting.
+
+const plotsLegendPosition = vue.ref<PlotLegendPosition>();
 
 // The groups of plots whose X (or Y) axes are to be linked (i.e. synchronised), i.e. our plots that share the same X
 // (or Y) values, so that zooming or panning one of them along that axis does the same to the others. For example, our
