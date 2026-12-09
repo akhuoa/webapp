@@ -692,6 +692,9 @@ const plotsXAxisAlignGroup = Symbol('plotsXAxisAlignGroup');
 //          up with those of the other plots.
 // Note #2: our legend position is undefined until the legend of one of our plots gets moved, so that our plots start
 //          with the default legend position of @opencor/plot, just like in our Standard view.
+// Note #3: our legend position is deliberately kept when our settings get changed (e.g., when some plots are added,
+//          removed or replaced), just like whether the axes of our plots are unlinked (see unlinkedAxisSyncGroups), but
+//          it is not saved, just like in our Standard view, since it is a viewing preference rather than a setting.
 
 const plotsLegendPosition = vue.ref<PlotLegendPosition>();
 
