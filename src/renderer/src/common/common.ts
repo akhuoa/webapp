@@ -503,6 +503,19 @@ export interface WindowWithOpenFilePicker {
   showOpenFilePicker?: (options?: { multiple?: boolean }) => Promise<FileSystemFileHandle[]>;
 }
 
+// The launch queue of the Launch Handler API (only Chromium-based Web browsers have it), through which an installed Web
+// app that is already running gets to know about it being launched again (see launch_handler in manifest.webmanifest).
+
+export interface WebAppLaunchParams {
+  targetURL?: string;
+}
+
+export interface WindowWithLaunchQueue {
+  launchQueue?: {
+    setConsumer: (consumer: (launchParams: WebAppLaunchParams) => void) => void;
+  };
+}
+
 // Determine whether we can read from or write to the given file, asking the user for permission to do so, if needed and
 // requested.
 // Note #1: asking the user for permission requires a user activation (e.g., a click), so permission should only be

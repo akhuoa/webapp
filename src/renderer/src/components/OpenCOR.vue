@@ -2902,6 +2902,83 @@ vue.onBeforeUnmount(() => {
   }
 });
 
+// Retrieve the action, if any, from the given URL.
+// Note: we also include the hash since it is used to pass a model that is encoded as a data URL.
+
+const urlAction = (url: { search: string; hash: string }): string | null => {
+  if (!url.search.startsWith(`?${FULL_URI_SCHEME}`)) {
+    return null;
+  }
+
+  return `${url.search.substring(1)}${url.hash}`.slice(FULL_URI_SCHEME.length);
+};
+
+// Handle OpenCOR's Web app being launched again while it is already running, if it is installed (see launch_handler in
+// manifest.webmanifest), in which case the Web browser focuses our window rather than opening a new one, like when
+// trying to start a second instance of OpenCOR.
+// Note #1: our launch queue consumer also gets called for the launch that opened our window, but the action of that
+//          launch, if any, is that of our URL, which we already handle (see below). So, we skip it.
+// Note #2: our launch queue consumer doesn't get called for the launch that opened our window if it was opened in a
+//          tab (rather than as an installed Web app), so we also forget about that action once we have handled it.
+//          Our launch queue consumer gets called straight away, while the action of our URL only gets handled once we
+//          are initialised, so the action of the launch that opened our window cannot get handled twice.
+// Note #3: we may be launched again before being initialised, in which case we wait for our initialisation to be done
+//          before handling the action (see below).
+
+let initialLaunchAction: string | null = !electronApi && isFullWebApp.value ? urlAction(window.location) : null;
+
+const whenInitialised = (callback: () => void): void => {
+  if (!initialisingOpencorMessageVisible.value) {
+    callback();
+
+    return;
+  }
+
+  const stopWatching = vue.watch(initialisingOpencorMessageVisible, (newInitialisingOpencorMessageVisible: boolean) => {
+    if (!newInitialisingOpencorMessageVisible) {
+      stopWatching();
+
+      callback();
+    }
+  });
+
+  trackCleanup(stopWatching);
+};
+
+const launchQueue = (window as unknown as common.WindowWithLaunchQueue).launchQueue;
+
+if (!electronApi && isFullWebApp.value && launchQueue) {
+  const launchAction = (launchParams: common.WebAppLaunchParams): string | null => {
+    try {
+      return launchParams.targetURL ? urlAction(new URL(launchParams.targetURL)) : null;
+    } catch (error: unknown) {
+      console.warn('OpenCOR: failed to parse the URL of a launch:', common.formatError(error));
+
+      return null;
+    }
+  };
+
+  launchQueue.setConsumer((launchParams: common.WebAppLaunchParams) => {
+    const action = launchAction(launchParams);
+
+    if (action === null) {
+      return;
+    }
+
+    if (action === initialLaunchAction) {
+      initialLaunchAction = null;
+
+      return;
+    }
+
+    whenInitialised(() => {
+      handleExternalRequest(() => {
+        handleAction(action);
+      });
+    });
+  });
+}
+
 // If an OMEX file is provided then open it (and then the Simulation Experiment view will be shown in isolation) or
 // carry on as normal (i.e. the whole OpenCOR UI will be shown).
 
@@ -2935,21 +3012,16 @@ if (props.omex) {
             //       "?utm_source=..." added by the site that linked to us, or the query string of the page in which we
             //       are embedded) is none of our business, so we leave it (and the URL) alone.
 
-            if (!newInitialisingOpencorMessageVisible && window.location.search.startsWith(`?${FULL_URI_SCHEME}`)) {
-              // Retrieve the action from the URL.
-              // Note: we also include the hash since it is used to pass a model that is encoded as a data URL.
+            const action = newInitialisingOpencorMessageVisible ? null : urlAction(window.location);
 
-              let action = window.location.search.substring(1);
-
-              if (window.location.hash) {
-                action += window.location.hash;
-              }
-
+            if (action !== null) {
               // Ensure that the URL is cleaned up.
 
               window.history.replaceState({}, document.title, window.location.pathname);
 
-              handleAction(action.slice(FULL_URI_SCHEME.length));
+              initialLaunchAction = null;
+
+              handleAction(action);
             }
           })
         );
