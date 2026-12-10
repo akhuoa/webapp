@@ -1,7 +1,7 @@
 {
   "id": "./",
-  "name": "OpenCOR",
-  "short_name": "OpenCOR",
+  "name": "Web OpenCOR",
+  "short_name": "Web OpenCOR",
   "description": "A Web-based modelling environment for organising, editing, simulating, and analysing CellML files.",
   "start_url": "./",
   "scope": "./",
