@@ -1,0 +1,119 @@
+import { formatError } from './common';
+import * as webAppStorage from './webAppStorage';
+
+// The folders to which the user has granted OpenCOR's Web app access, so that it can read the files in them (e.g., the
+// files imported by a CellML file), which a Web browser doesn't otherwise let a Web page do.
+// Note #1: a folder can only be granted access to using the directory picker of the File System Access API (only
+//          Chromium-based Web browsers have it).
+// Note #2: our folders are stored in our storage (see webAppStorage.ts), so that they are kept between sessions and
+//          shared by all the instances of OpenCOR's Web app. The Web browser may, however, ask the user to grant access
+//          to a folder again (e.g., in a new session), which requires a user activation (e.g., a click).
+// Note #3: each folder has a root, i.e. a name that is unique amongst our folders (e.g., "models" or, if there is
+//          already a folder with that name, "models (2)"), which is to be the first component of the path of a file in
+//          that folder (e.g., "/models/units.cellml"), since a Web browser doesn't tell us the actual path of a folder.
+
+export const FOLDERS_STORAGE_KEY = 'folders';
+
+export interface WebAppFolder {
+  root: string;
+  handle: FileSystemDirectoryHandle;
+}
+
+interface WindowWithDirectoryPicker {
+  showDirectoryPicker?: (options?: { mode?: 'read' | 'readwrite' }) => Promise<FileSystemDirectoryHandle>;
+}
+
+export const hasDirectoryPicker = (): boolean => {
+  return typeof window !== 'undefined' && !!(window as unknown as WindowWithDirectoryPicker).showDirectoryPicker;
+};
+
+// Retrieve our folders from the given stored value, ignoring anything that is not a folder (e.g., if our storage got
+// corrupted).
+
+const foldersFrom = (value: unknown): WebAppFolder[] => {
+  if (!Array.isArray(value)) {
+    return [];
+  }
+
+  return value.filter(
+    (folder: unknown): folder is WebAppFolder =>
+      !!folder &&
+      typeof (folder as WebAppFolder).root === 'string' &&
+      typeof FileSystemDirectoryHandle !== 'undefined' &&
+      (folder as WebAppFolder).handle instanceof FileSystemDirectoryHandle
+  );
+};
+
+export const folders = async (): Promise<WebAppFolder[]> => {
+  return foldersFrom(await webAppStorage.load(FOLDERS_STORAGE_KEY));
+};
+
+// Call the given callback whenever our folders get updated by an instance of OpenCOR's Web app (see
+// webAppStorage.onChange()).
+
+export const onChange = (callback: () => void): (() => void) | undefined => {
+  return webAppStorage.onChange(FOLDERS_STORAGE_KEY, callback);
+};
+
+// Let the user pick a folder to grant access to, and return it (or the folder to which access was already granted, if
+// it is the same), or null if the user cancelled or if something went wrong.
+// Note #1: this requires a user activation (e.g., a click), so it should only be called in response to one.
+// Note #2: we only need to read files, so we only ask for read access.
+// Note #3: we check whether access was already granted to the picked folder before updating our folders since
+//          FileSystemHandle.isSameEntry() is asynchronous while webAppStorage.update() expects a synchronous updater.
+//          So, two instances of OpenCOR's Web app could, in theory, add the same folder at the same time, in which case
+//          that folder would simply have two roots.
+
+const uniqueRoot = (name: string, existingFolders: WebAppFolder[]): string => {
+  const roots = new Set(existingFolders.map((folder: WebAppFolder) => folder.root));
+  const baseRoot = name || 'folder';
+  let res = baseRoot;
+
+  for (let i = 2; roots.has(res); ++i) {
+    res = `${baseRoot} (${i})`;
+  }
+
+  return res;
+};
+
+export const grantFolderAccess = async (): Promise<WebAppFolder | null> => {
+  const showDirectoryPicker = (window as unknown as WindowWithDirectoryPicker).showDirectoryPicker;
+
+  if (!showDirectoryPicker) {
+    return null;
+  }
+
+  let handle: FileSystemDirectoryHandle;
+
+  try {
+    handle = await showDirectoryPicker({ mode: 'read' });
+  } catch (error: unknown) {
+    if (!(error instanceof DOMException && error.name === 'AbortError')) {
+      console.warn('OpenCOR: failed to pick a folder:', formatError(error));
+    }
+
+    return null;
+  }
+
+  for (const folder of await folders()) {
+    try {
+      if (await folder.handle.isSameEntry(handle)) {
+        return folder;
+      }
+    } catch (error: unknown) {
+      console.warn(`OpenCOR: failed to compare folders '${folder.root}' and '${handle.name}':`, formatError(error));
+    }
+  }
+
+  let res: WebAppFolder | null = null;
+
+  const newFolders = await webAppStorage.update(FOLDERS_STORAGE_KEY, (oldValue: unknown) => {
+    const oldFolders = foldersFrom(oldValue);
+
+    res = { root: uniqueRoot(handle.name, oldFolders), handle };
+
+    return [...oldFolders, res];
+  });
+
+  return newFolders ? res : null;
+};

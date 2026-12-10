@@ -40,6 +40,7 @@ import { vHint } from '../common/hint';
 import { settings } from '../common/settings';
 import * as version from '../common/version';
 import * as vueCommon from '../common/vueCommon';
+import * as webAppFolders from '../common/webAppFolders';
 
 import { useOpenCORContext, useOpenCORKeyStroke } from './OpenCORContext';
 
@@ -59,6 +60,7 @@ const emit = defineEmits<{
   close: [];
   closeAll: [];
   download: [];
+  grantFolderAccess: [];
   nextFile: [];
   open: [];
   openLocation: [];
@@ -77,6 +79,7 @@ const isWindowsOrLinux = common.isWindows() || common.isLinux();
 const isMacOs = common.isMacOs();
 const hasNativeShortcuts = common.hasNativeShortcuts();
 const hasSaveFilePicker = common.hasSaveFilePicker();
+const hasDirectoryPicker = webAppFolders.hasDirectoryPicker();
 const updateAvailable = version.updateAvailable;
 
 // Theme button, which allows the user to cycle through the system, light, and dark themes.
@@ -265,6 +268,18 @@ const menuItems = vue.computed(() => [
           emit('openLocation');
         }
       },
+      // Note: without a directory picker, access cannot be granted to a folder (see webAppFolders.ts).
+      ...(hasDirectoryPicker
+        ? [
+            {
+              label: 'Grant Folder Access...',
+              icon: 'pi pi-folder-plus',
+              command: () => {
+                emit('grantFolderAccess');
+              }
+            }
+          ]
+        : []),
       {
         label: 'Open Sample',
         icon: 'pi pi-book',

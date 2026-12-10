@@ -35,6 +35,7 @@
         @changelog="onChangelogMenu"
         @open="onOpenMenu"
         @openLocation="onOpenLocationMenu"
+        @grantFolderAccess="onGrantFolderAccessMenu"
         @openSampleLorenz="onOpenSampleLorenzMenu"
         @reopen="onReopenMenu"
         @clearRecentFiles="onClearRecentFilesMenu"
@@ -174,6 +175,7 @@ import { settings } from '../common/settings';
 import * as version from '../common/version';
 import { useViewRegistry, ViewCategory } from '../common/viewRegistry';
 import * as vueCommon from '../common/vueCommon';
+import * as webAppFolders from '../common/webAppFolders';
 import * as webAppSession from '../common/webAppSession';
 import * as webAppStorage from '../common/webAppStorage';
 import ContentsComponent from '../components/ContentsComponent.vue';
@@ -2287,6 +2289,20 @@ const onOpenLocationMenu = (): void => {
   }
 
   openLocationVisible.value = true;
+};
+
+// Grant folder access (for OpenCOR's Web app), so that the files in a folder can be read (see webAppFolders.ts).
+
+const onGrantFolderAccessMenu = async (): Promise<void> => {
+  const folder = await webAppFolders.grantFolderAccess();
+
+  if (folder) {
+    addToast({
+      severity: 'info',
+      summary: 'Folder Access Granted',
+      detail: `OpenCOR's Web app can now read the files in the "${folder.handle.name}" folder.`
+    });
+  }
 };
 
 const onOpenLocation = (url: string): void => {
