@@ -2302,6 +2302,7 @@ const onOpenSampleLorenzMenu = (): void => {
 interface RecentFile {
   filePath: string;
   source: string | File | FileSystemFileHandle | Uint8Array;
+  closedAt: number;
 }
 
 interface ClosedInMemoryFile {
@@ -2313,14 +2314,94 @@ const openedFiles = new Map<string, File | Uint8Array>();
 const closedInMemoryFiles = new Map<string, ClosedInMemoryFile>();
 // Note: keyed by the canonical path of the file since that is what our main process refers to it by. It only lists up
 //       to MAX_RECENT_FILES files, so we never need to keep more than that.
-const recentFiles = vue.shallowRef<RecentFile[]>([]);
+
+// Keep track of our recent files between sessions of OpenCOR's Web app.
+// Note #1: only a recent file that is a remote file (i.e. a URL) or a local file with a file handle can be stored, so a
+//          recent file that only exists in memory is still only kept for the current session (see Note #2 about
+//          reopening a file above).
+// Note #2: unlike OpenCOR, which can only have one instance, OpenCOR's Web app can have several instances (e.g., in
+//          different tabs), which all share our stored recent files. So, we never overwrite them, but update them (see
+//          webAppStorage.update()), and we reload them whenever they get updated by any instance, including this one
+//          (see webAppStorage.onChange()).
+// Note #3: our recent files are our session recent files and our stored recent files, listed from the most recently
+//          closed one, so that both kinds of recent files are listed as if they were one.
+// Note #4: if our stored recent files cannot be updated (e.g., if IndexedDB is not available), then we still update
+//          them in memory, so that they are at least kept for the current session.
+
+const RECENT_FILES_STORAGE_KEY = 'recentFiles';
+
+interface StoredRecentFile extends RecentFile {
+  source: string | FileSystemFileHandle;
+}
+
+const isStorableSource = (source: unknown): source is string | FileSystemFileHandle => {
+  return (
+    typeof source === 'string' ||
+    (typeof FileSystemFileHandle !== 'undefined' && source instanceof FileSystemFileHandle)
+  );
+};
+
+const isStoredRecentFile = (value: unknown): value is StoredRecentFile => {
+  return (
+    common.isObject(value) &&
+    typeof value.filePath === 'string' &&
+    isStorableSource(value.source) &&
+    typeof value.closedAt === 'number'
+  );
+};
+
+const storedRecentFilesFrom = (value: unknown): StoredRecentFile[] => {
+  return Array.isArray(value) ? value.filter(isStoredRecentFile).slice(0, MAX_RECENT_FILES) : [];
+};
+
+const sessionRecentFiles = vue.shallowRef<RecentFile[]>([]);
+const storedRecentFiles = vue.shallowRef<StoredRecentFile[]>([]);
+const recentFiles = vue.computed<RecentFile[]>(() => {
+  const res: RecentFile[] = [];
+
+  for (const recentFile of [...sessionRecentFiles.value, ...storedRecentFiles.value].sort(
+    (recentFile1, recentFile2) => recentFile2.closedAt - recentFile1.closedAt
+  )) {
+    if (!res.some((existingRecentFile) => existingRecentFile.filePath === recentFile.filePath)) {
+      res.push(recentFile);
+    }
+  }
+
+  return res.slice(0, MAX_RECENT_FILES);
+});
 const recentFilePaths = vue.computed<string[]>(() => {
   return recentFiles.value.map((recentFile) => recentFile.filePath);
 });
 
+const loadStoredRecentFiles = async (): Promise<void> => {
+  storedRecentFiles.value = storedRecentFilesFrom(await webAppStorage.load(RECENT_FILES_STORAGE_KEY));
+};
+
+const updateStoredRecentFiles = (updater: (recentFiles: StoredRecentFile[]) => StoredRecentFile[]): void => {
+  void webAppStorage
+    .update(RECENT_FILES_STORAGE_KEY, (oldValue: unknown) => updater(storedRecentFilesFrom(oldValue)))
+    .then((newStoredRecentFiles: StoredRecentFile[] | null) => {
+      storedRecentFiles.value = newStoredRecentFiles ?? updater(storedRecentFiles.value);
+    });
+};
+
+if (!electronApi && isFullWebApp.value) {
+  void loadStoredRecentFiles();
+
+  trackCleanup(
+    webAppStorage.onChange(RECENT_FILES_STORAGE_KEY, () => {
+      void loadStoredRecentFiles();
+    })
+  );
+}
+
 const removeRecentFile = (filePath: string): void => {
-  if (recentFilePaths.value.includes(filePath)) {
-    recentFiles.value = recentFiles.value.filter((recentFile) => recentFile.filePath !== filePath);
+  if (sessionRecentFiles.value.some((recentFile) => recentFile.filePath === filePath)) {
+    sessionRecentFiles.value = sessionRecentFiles.value.filter((recentFile) => recentFile.filePath !== filePath);
+  }
+
+  if (storedRecentFiles.value.some((recentFile) => recentFile.filePath === filePath)) {
+    updateStoredRecentFiles((recentFiles) => recentFiles.filter((recentFile) => recentFile.filePath !== filePath));
   }
 };
 
@@ -2368,75 +2449,22 @@ const addRecentFile = (filePath: string, fileHandle?: FileSystemFileHandle): voi
     return;
   }
 
-  recentFiles.value = [
-    { filePath, source },
-    ...recentFiles.value.filter((recentFile) => recentFile.filePath !== filePath)
-  ].slice(0, MAX_RECENT_FILES);
-};
+  const recentFile: RecentFile = { filePath, source, closedAt: Date.now() };
+  const isNotRecentFile = (otherRecentFile: RecentFile): boolean => otherRecentFile.filePath !== filePath;
 
-// Keep track of our recent files between sessions of OpenCOR's Web app.
-// Note #1: only a recent file that is a remote file (i.e. a URL) or a local file with a file handle can be stored, so a
-//          recent file that only exists in memory is still only kept for the current session (see RecentFile above).
-// Note #2: our recent files are loaded asynchronously, so we only start storing them once they have been loaded, so
-//          that we don't overwrite them in the meantime. Files that got closed in the meantime are listed before them.
+  if (isStoredRecentFile(recentFile)) {
+    sessionRecentFiles.value = sessionRecentFiles.value.filter(isNotRecentFile);
 
-const RECENT_FILES_STORAGE_KEY = 'recentFiles';
-
-interface StoredRecentFile {
-  filePath: string;
-  source: string | FileSystemFileHandle;
-}
-
-const isStoredRecentFile = (value: unknown): value is StoredRecentFile => {
-  if (!common.isObject(value)) {
-    return false;
+    updateStoredRecentFiles((recentFiles) =>
+      [recentFile, ...recentFiles.filter(isNotRecentFile)].slice(0, MAX_RECENT_FILES)
+    );
+  } else {
+    sessionRecentFiles.value = [recentFile, ...sessionRecentFiles.value.filter(isNotRecentFile)].slice(
+      0,
+      MAX_RECENT_FILES
+    );
   }
-
-  const recentFile = value as Partial<StoredRecentFile>;
-
-  return (
-    typeof recentFile.filePath === 'string' &&
-    (typeof recentFile.source === 'string' ||
-      (typeof FileSystemFileHandle !== 'undefined' && recentFile.source instanceof FileSystemFileHandle))
-  );
 };
-
-const isStorableRecentFile = (recentFile: RecentFile): recentFile is StoredRecentFile => {
-  return (
-    typeof recentFile.source === 'string' ||
-    (typeof FileSystemFileHandle !== 'undefined' && recentFile.source instanceof FileSystemFileHandle)
-  );
-};
-
-let recentFilesLoaded = false;
-
-if (!electronApi && isFullWebApp.value) {
-  void webAppStorage.load<unknown>(RECENT_FILES_STORAGE_KEY).then((storedRecentFiles: unknown) => {
-    if (Array.isArray(storedRecentFiles)) {
-      const currentRecentFilePaths = recentFilePaths.value;
-
-      recentFiles.value = [
-        ...recentFiles.value,
-        ...storedRecentFiles.filter(isStoredRecentFile).filter((storedRecentFile) => {
-          return (
-            !currentRecentFilePaths.includes(storedRecentFile.filePath) &&
-            !contentsRef.value?.hasFile(storedRecentFile.filePath)
-          );
-        })
-      ].slice(0, MAX_RECENT_FILES);
-    }
-
-    recentFilesLoaded = true;
-
-    void webAppStorage.save(RECENT_FILES_STORAGE_KEY, recentFiles.value.filter(isStorableRecentFile));
-  });
-}
-
-vue.watch(recentFiles, (newRecentFiles: RecentFile[]) => {
-  if (recentFilesLoaded) {
-    void webAppStorage.save(RECENT_FILES_STORAGE_KEY, newRecentFiles.filter(isStorableRecentFile));
-  }
-});
 
 const onReopenMenu = async (filePath: string): Promise<void> => {
   const recentFile = recentFiles.value.find((recentFile) => recentFile.filePath === filePath);
@@ -2500,7 +2528,9 @@ trackCleanup(
 );
 
 const onClearRecentFilesMenu = (): void => {
-  recentFiles.value = [];
+  sessionRecentFiles.value = [];
+
+  updateStoredRecentFiles(() => []);
 };
 
 // Recent files, as listed on our start screen (see BackgroundComponent.vue).
