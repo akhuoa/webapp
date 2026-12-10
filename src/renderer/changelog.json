@@ -1,5 +1,14 @@
 [
   {
+    "version": "1.20261210.0",
+    "changes": [
+      {
+        "type": "fixed",
+        "description": "In the **Standard Simulation Experiment** view, the position bar of the delay wheel is now shown even if no **Interactive Simulation Experiment** view has been shown yet."
+      }
+    ]
+  },
+  {
     "version": "1.20261209.0",
     "changes": [
       {

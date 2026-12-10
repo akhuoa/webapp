@@ -427,19 +427,22 @@ const onDoubleClick = (): void => {
 
 /**
  * Position bar, which looks like the track (and range) of a PrimeVue slider, and which is inset within our wheel.
+ * Note: PrimeVue only defines the design tokens of a component when an instance of that component gets mounted, so the
+ *       slider tokens are undefined until a PrimeVue slider gets mounted somewhere (e.g., in an interactive view). So,
+ *       we fall back to their value in the Aura preset, using semantic tokens that are always defined.
  */
 
 .wheel-position {
   right: 8px;
   bottom: 4px; /* See POSITION_AREA_HEIGHT. */
   left: 8px;
-  height: var(--p-slider-track-size);
-  border-radius: var(--p-slider-track-border-radius);
-  background: var(--p-slider-track-background);
+  height: var(--p-slider-track-size, 3px);
+  border-radius: var(--p-slider-track-border-radius, var(--p-content-border-radius));
+  background: var(--p-slider-track-background, var(--p-content-border-color));
 }
 
 .wheel-position-fill {
-  border-radius: var(--p-slider-track-border-radius);
-  background: var(--p-slider-range-background);
+  border-radius: var(--p-slider-track-border-radius, var(--p-content-border-radius));
+  background: var(--p-slider-range-background, var(--p-primary-color));
 }
 </style>
