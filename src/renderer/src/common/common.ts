@@ -557,8 +557,8 @@ export interface WindowWithLaunchQueue {
   };
 }
 
-// Determine whether we can read from or write to the given file, asking the user for permission to do so, if needed and
-// requested.
+// Determine whether we can read from or write to the given file (or folder), asking the user for permission to do so,
+// if needed and requested.
 // Note #1: asking the user for permission requires a user activation (e.g., a click), so permission should only be
 //          requested in response to one.
 // Note #2: the Web browser may not support (asking for) permissions (they are only part of the File System Access API),
@@ -572,7 +572,7 @@ interface FileSystemFileHandleWithPermission {
 }
 
 export const hasFilePermission = async (
-  fileHandle: FileSystemFileHandle,
+  fileHandle: FileSystemHandle,
   mode: FilePermissionMode,
   request: boolean = true
 ): Promise<boolean> => {

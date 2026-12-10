@@ -1,4 +1,4 @@
-import { formatError } from './common';
+import { formatError, hasFilePermission } from './common';
 import * as webAppStorage from './webAppStorage';
 
 // The folders to which the user has granted OpenCOR's Web app access, so that it can read the files in them (e.g., the
@@ -116,4 +116,73 @@ export const grantFolderAccess = async (): Promise<WebAppFolder | null> => {
   });
 
   return newFolders ? res : null;
+};
+
+// Determine the path of the given file in our folders, i.e. its path within the outermost folder that contains it
+// prefixed with the root of that folder (e.g., "/models/components/component.cellml"), or null if it is in none of our
+// folders.
+// Note: a file may be in several of our folders (e.g., if access was granted to both a folder and one of its
+//       subfolders), in which case we use the outermost one, so that the path of the file doesn't depend on the order
+//       in which access was granted to those folders, and so that as many of its references as possible (e.g.,
+//       "../units.cellml") can be resolved.
+
+export const folderFilePath = async (fileHandle: FileSystemFileHandle): Promise<string | null> => {
+  let res: string | null = null;
+  let resDepth = -1;
+
+  for (const folder of await folders()) {
+    try {
+      const components = await folder.handle.resolve(fileHandle);
+
+      if (components && components.length > resDepth) {
+        res = `/${[folder.root, ...components].join('/')}`;
+        resDepth = components.length;
+      }
+    } catch (error: unknown) {
+      console.warn(`OpenCOR: failed to look for '${fileHandle.name}' in '${folder.root}':`, formatError(error));
+    }
+  }
+
+  return res;
+};
+
+// Retrieve the contents of the file at the given path in our folders (see folderFilePath()), or return null if there is
+// no such file or if it cannot be read.
+// Note: we don't ask the user for permission to read the folder (which would require a user activation, see
+//       webAppFolders.ts), i.e. we only read the file if we still have permission to read its folder.
+
+export const fileContents = async (path: string): Promise<Uint8Array | null> => {
+  if (!path.startsWith('/')) {
+    return null;
+  }
+
+  const [root, ...components] = path.slice(1).split('/');
+  const fileName = components.pop();
+  const folder = (await folders()).find((folder: WebAppFolder) => folder.root === root);
+
+  if (!folder || !fileName) {
+    return null;
+  }
+
+  try {
+    if (!(await hasFilePermission(folder.handle, 'read', false))) {
+      return null;
+    }
+
+    let directoryHandle = folder.handle;
+
+    for (const component of components) {
+      directoryHandle = await directoryHandle.getDirectoryHandle(component);
+    }
+
+    const file = await (await directoryHandle.getFileHandle(fileName)).getFile();
+
+    return new Uint8Array(await file.arrayBuffer());
+  } catch (error: unknown) {
+    if (!(error instanceof DOMException && error.name === 'NotFoundError')) {
+      console.warn(`OpenCOR: failed to read '${path}':`, formatError(error));
+    }
+
+    return null;
+  }
 };

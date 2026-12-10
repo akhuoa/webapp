@@ -151,6 +151,7 @@ import { vHint } from '../common/hint';
 import * as locCommon from '../common/locCommon';
 import { type FileEditor, useViewRegistry, ViewCategory } from '../common/viewRegistry';
 import * as vueCommon from '../common/vueCommon';
+import * as webAppFolders from '../common/webAppFolders';
 import * as locApi from '../libopencor/locApi';
 
 import BackgroundComponent from './BackgroundComponent.vue';
@@ -1279,7 +1280,7 @@ const doSaveFileAs = async (fileTab: FileTab): Promise<SaveOutcome> => {
     if (showSaveFilePicker) {
       try {
         newFileHandle = await showSaveFilePicker.call(window, { suggestedName: oldFileName });
-        newFilePath = newFileHandle.name;
+        newFilePath = (await webAppFolders.folderFilePath(newFileHandle)) ?? newFileHandle.name;
       } catch (error: unknown) {
         if (error instanceof DOMException && error.name === 'AbortError') {
           return 'notSaved';

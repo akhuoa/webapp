@@ -1677,6 +1677,12 @@ const processFile = async (
     dataUrlFileName = `${common.DROPPED_FILE_PREFIX}${common.nextDroppedFileNumber()}/${fileFilePathOrFileContents.name}`;
   }
 
+  // Use the path of a file in a folder to which the user has granted access, if any (see setFileHandle()).
+
+  if (!dataUrlFileName && fileFilePathOrFileContents instanceof File) {
+    dataUrlFileName = folderFilePaths.get(fileFilePathOrFileContents) ?? '';
+  }
+
   // Check whether the file is already open or being opened and if so then select it.
   // Note #1: a file may be opened more than once at the same time (e.g., by dropping the same file twice or by
   //          selecting the same sample file twice). Since a file is only considered open once it has a file tab, we
@@ -2103,6 +2109,22 @@ interface DataTransferItemWithFileSystemHandle {
 
 const fileHandles = new WeakMap<File, FileSystemFileHandle>();
 
+// Keep track of the file handle of the given file and, if the file is in a folder to which the user has granted access,
+// of its path in that folder (see webAppFolders.folderFilePath()), which is the path under which it gets opened (see
+// processFile()), so that its references (e.g., its imports, if it is a CellML file) can be resolved.
+
+const folderFilePaths = new WeakMap<File, string>();
+
+const setFileHandle = async (file: File, fileHandle: FileSystemFileHandle): Promise<void> => {
+  fileHandles.set(file, fileHandle);
+
+  const folderFilePath = await webAppFolders.folderFilePath(fileHandle);
+
+  if (folderFilePath) {
+    folderFilePaths.set(file, folderFilePath);
+  }
+};
+
 const droppedFileHandle = (item: DataTransferItem): Promise<FileSystemFileHandle | null> => {
   const getAsFileSystemHandle = (item as unknown as DataTransferItemWithFileSystemHandle).getAsFileSystemHandle;
 
@@ -2149,7 +2171,7 @@ const onDrop = async (event: DragEvent): Promise<void> => {
       const fileHandle = await droppedFile.fileHandle;
 
       if (fileHandle) {
-        fileHandles.set(droppedFile.file, fileHandle);
+        await setFileHandle(droppedFile.file, fileHandle);
       }
 
       files.push(droppedFile.file);
@@ -2250,7 +2272,7 @@ const openFileHandles = async (fileHandlesToOpen: FileSystemFileHandle[]): Promi
     try {
       const file = await fileHandle.getFile();
 
-      fileHandles.set(file, fileHandle);
+      await setFileHandle(file, fileHandle);
 
       files.push(file);
     } catch (error: unknown) {
@@ -2556,7 +2578,7 @@ const onReopenMenu = async (filePath: string): Promise<void> => {
     return;
   }
 
-  fileHandles.set(file, recentFile.source);
+  await setFileHandle(file, recentFile.source);
 
   openFile(file);
 };
@@ -2636,7 +2658,7 @@ const restoreSession = async (session: webAppSession.WebAppSession): Promise<voi
 
       const file = await sessionFile.source.getFile();
 
-      fileHandles.set(file, sessionFile.source);
+      await setFileHandle(file, sessionFile.source);
 
       files.push(file);
     } catch (error: unknown) {

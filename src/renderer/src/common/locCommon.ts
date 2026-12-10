@@ -5,6 +5,7 @@ import * as locApi from '../libopencor/locApi';
 import * as common from './common';
 import * as dependencies from './dependencies';
 import { electronApi } from './electronApi';
+import * as webAppFolders from './webAppFolders';
 
 // Some file-related methods.
 
@@ -269,13 +270,14 @@ const unresolvedFile = (
   });
 };
 
-// Retrieve the contents of a file referenced by another one (e.g., a CellML file imported by another one), if it is a
-// remote file, returning null if it cannot be retrieved.
-// Note: a local file cannot be retrieved in OpenCOR's Web app, which has no access to the file system.
+// Retrieve the contents of a file referenced by another one (e.g., a CellML file imported by another one), returning
+// null if it cannot be retrieved.
+// Note: OpenCOR's Web app has no access to the file system, so a local file can only be retrieved if it is in a folder
+//       to which the user has granted access (see webAppFolders.ts).
 
 const referencedFileContents = async (path: string, signal?: AbortSignal): Promise<Uint8Array | null> => {
   if (!common.isUrl(path)) {
-    return null;
+    return webAppFolders.fileContents(path);
   }
 
   try {
