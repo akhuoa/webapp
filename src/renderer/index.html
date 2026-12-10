@@ -11,8 +11,12 @@
     <meta name="color-scheme" content="light dark" />
     <title>OpenCOR</title>
     <!--
-    Note: our manifest and icons make OpenCOR's Web app installable (together with our service worker, see src/sw.ts).
-          Our theme colour follows the system theme, as does our loading message (see below).
+    Note #1: our manifest and icons make OpenCOR's Web app installable (together with our service worker, see
+             src/sw.ts). Our theme colour follows the system theme, as does our loading message (see below).
+    Note #2: when OpenCOR's Web app is installed, its window gets painted using the background colour in our manifest
+             until our page has been loaded, so our manifest also has a dark background colour (and theme colour), for
+             the browsers that support it (see color_scheme_dark in public/manifest.webmanifest). Our colours must
+             therefore be kept in sync with those in our manifest.
     -->
     <link rel="manifest" href="./manifest.webmanifest" />
     <link rel="apple-touch-icon" href="./icons/apple-touch-icon.png" />
