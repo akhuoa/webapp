@@ -158,6 +158,7 @@ import {
   ESCAPE_KEY_OVERLAYS,
   ESCAPE_KEY_TOOLTIPS,
   FULL_URI_SCHEME,
+  FULL_WEB_URI_SCHEME,
   LONG_DELAY,
   MAX_RECENT_FILES,
   SHORT_DELAY
@@ -2910,14 +2911,30 @@ vue.onBeforeUnmount(() => {
 });
 
 // Retrieve the action, if any, from the given URL.
-// Note: we also include the hash since it is used to pass a model that is encoded as a data URL.
+// Note #1: we also include the hash since it is used to pass a model that is encoded as a data URL.
+// Note #2: OpenCOR's Web app can't handle opencor:// links (the Web browser only lets a Web app handle a custom scheme
+//          that starts with "web+"), but it can handle web+opencor:// links, if installed (see protocol_handlers in
+//          manifest.webmanifest). In that case, the Web browser passes us the whole link, but encoded (including its
+//          hash, if any), so we decode it (once, so that its arguments remain encoded, as for an opencor:// link).
 
 const urlAction = (url: { search: string; hash: string }): string | null => {
-  if (!url.search.startsWith(`?${FULL_URI_SCHEME}`)) {
+  if (url.search.startsWith(`?${FULL_URI_SCHEME}`)) {
+    return `${url.search.substring(1)}${url.hash}`.slice(FULL_URI_SCHEME.length);
+  }
+
+  let decodedSearch: string;
+
+  try {
+    decodedSearch = decodeURIComponent(url.search.substring(1));
+  } catch {
     return null;
   }
 
-  return `${url.search.substring(1)}${url.hash}`.slice(FULL_URI_SCHEME.length);
+  if (!decodedSearch.toLowerCase().startsWith(FULL_WEB_URI_SCHEME)) {
+    return null;
+  }
+
+  return `${decodedSearch}${url.hash}`.slice(FULL_WEB_URI_SCHEME.length);
 };
 
 // Handle OpenCOR's Web app being launched again while it is already running, if it is installed (see launch_handler in

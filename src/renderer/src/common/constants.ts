@@ -1,5 +1,6 @@
 export const URI_SCHEME: string = 'opencor';
 export const FULL_URI_SCHEME: string = `${URI_SCHEME}://`;
+export const FULL_WEB_URI_SCHEME: string = `web+${FULL_URI_SCHEME}`;
 
 export const VERY_SHORT_DELAY: number = 19;
 export const SHORT_DELAY: number = 69;
