@@ -207,7 +207,7 @@ where `<file>` is either:
 
 Notes:
 
-- The arguments of an action are not decoded, so that a URL can contain encoded characters (e.g., `%20`). This is also why the files of an `openFiles` action must be separated by an encoded `|`. An encoded `|` is only considered to be a separator if it is followed by the start of a file (i.e. a URL, an absolute file path, or a data URL), so a URL may itself contain an encoded `|` (e.g., in its query string).
+- The arguments of an action are not decoded, so that a URL can contain encoded characters (e.g., `%20`), except for absolute file paths, which must be encoded if they contain a space or a non-ASCII character (e.g., `/Users/John%20Smith/model.cellml`). This is also why the files of an `openFiles` action must be separated by an encoded `|`. An encoded `|` is only considered to be a separator if it is followed by the start of a file (i.e. a URL, an absolute file path, or a data URL), so a URL may itself contain an encoded `|` (e.g., in its query string).
 - With OpenCOR's Web app, a data URL can also be given in the hash of the URL (e.g., `https://opencor.ws/app/?opencor://openFile/#data:application/zip;base64,...`), so that it doesn't get sent to the server (and doesn't count towards the server's URL length limit).
 - When it gets a `web+opencor://` link, OpenCOR's Web app gets the whole link encoded by the Web browser, which it then decodes once, so the link is handled exactly as if it was an `opencor://` link.
 - Once OpenCOR's Web app has handled the action in its URL, it removes it from its URL.

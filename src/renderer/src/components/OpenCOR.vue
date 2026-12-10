@@ -930,13 +930,16 @@ const handleAction = (action: string): void => {
   } else if (isAction(actionName, 'openSettingsDialog')) {
     onSettingsMenu();
   } else {
-    // Note: the file paths are separated by an encoded "|", which may be in upper or lower case. We don't decode the
-    //       arguments first since the file paths may be URLs that contain other encoded characters, which must remain
-    //       encoded. This means that a URL may itself contain an encoded "|" (e.g., in its query), so we only consider
-    //       an encoded "|" to be a separator if it is followed by the start of a file path, i.e. a URL (with any
-    //       scheme, in any case, so that a URL that we cannot open still gets reported as such), an absolute path, or a
-    //       data URL (see zipDataFromDataUrl() in src/renderer/src/common/locCommon.ts). A relative path is not
-    //       supported.
+    // Note #1: the file paths are separated by an encoded "|", which may be in upper or lower case. We don't decode the
+    //          arguments first since the file paths may be URLs that contain other encoded characters, which must
+    //          remain encoded. This means that a URL may itself contain an encoded "|" (e.g., in its query), so we only
+    //          consider an encoded "|" to be a separator if it is followed by the start of a file path, i.e. a URL
+    //          (with any scheme, in any case, so that a URL that we cannot open still gets reported as such), an
+    //          absolute path, or a data URL (see zipDataFromDataUrl() in src/renderer/src/common/locCommon.ts). A
+    //          relative path is not supported.
+    // Note #2: unlike a URL, an absolute path has no reason to remain encoded, but it must be encoded if it contains a
+    //          space or a non-ASCII character (e.g., "/Users/John%20Smith/model.cellml"), so we decode it, unless it
+    //          contains a malformed percent-encoded sequence (e.g., "%E0"), in which case we keep it as it is.
 
     const isFilePathStart = (text: string): boolean => {
       return (
@@ -947,6 +950,18 @@ const handleAction = (action: string): void => {
       );
     };
 
+    const decodedFilePath = (filePath: string): string => {
+      if (!common.isAbsoluteFilePath(filePath)) {
+        return filePath;
+      }
+
+      try {
+        return decodeURIComponent(filePath);
+      } catch {
+        return filePath;
+      }
+    };
+
     const filePaths: string[] = [];
     let filePathStart = 0;
 
@@ -954,13 +969,13 @@ const handleAction = (action: string): void => {
       const separatorEnd = separator.index + separator[0].length;
 
       if (isFilePathStart(actionArguments.substring(separatorEnd))) {
-        filePaths.push(actionArguments.substring(filePathStart, separator.index));
+        filePaths.push(decodedFilePath(actionArguments.substring(filePathStart, separator.index)));
 
         filePathStart = separatorEnd;
       }
     }
 
-    filePaths.push(actionArguments.substring(filePathStart));
+    filePaths.push(decodedFilePath(actionArguments.substring(filePathStart)));
 
     if (
       (isAction(actionName, 'openFile') && filePaths.length === 1) ||
