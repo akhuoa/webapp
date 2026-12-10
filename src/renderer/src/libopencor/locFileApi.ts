@@ -130,6 +130,7 @@ export class File {
   private _canonicalPath: string | undefined;
   _wasmFile: WasmFile = {} as WasmFile;
   _issues: Issue[] = [];
+  private _referencedWasmFiles: WasmFile[] = [];
   private _isOwner = true;
   private _hasWasmFile = false;
   private _released = false;
@@ -205,6 +206,76 @@ export class File {
       }
     } else if (this._hasWasmFile) {
       this._wasmFile.delete();
+    }
+
+    for (const referencedWasmFile of this._referencedWasmFiles) {
+      referencedWasmFile.delete();
+    }
+
+    this._referencedWasmFiles = [];
+  }
+
+  // Resolve the references of the file (e.g., the imports of a CellML file or the model sources of a SED-ML file) that
+  // libOpenCOR could not, using the given method to retrieve the contents of a referenced file, if possible.
+  // Note #1: this is only needed with the WASM version of libOpenCOR, which has neither a file system nor network
+  //          access, so it can only resolve a reference if the referenced file is managed and has some contents. So, we
+  //          create a file for each reference that we can retrieve and set the contents of our file again, so that
+  //          libOpenCOR resolves its references again. This may result in new unresolved references (e.g., the imports
+  //          of an imported CellML file), hence we keep going until there are no unresolved references left that we
+  //          haven't tried to retrieve.
+  // Note #2: libOpenCOR's file manager only keeps a weak reference to a file, so we keep the files that we create
+  //          until we get released.
+  // Note #3: our unresolved references are a WASM vector, which we must delete once we are done with it.
+  // Note #4: a reference that cannot be retrieved remains unresolved, in which case libOpenCOR reports it as an issue
+  //          of the file, as it would have done anyway.
+
+  async resolveReferences(retrieveContents: (path: string) => Promise<Uint8Array | null>): Promise<void> {
+    if (cppVersion() || !this._hasWasmFile) {
+      return;
+    }
+
+    const triedPaths = new Set<string>();
+
+    for (;;) {
+      const wasmUnresolvedReferences = this._wasmFile.unresolvedReferences;
+      const paths = [...wasmUnresolvedReferences].filter((path: string) => !triedPaths.has(path));
+
+      wasmUnresolvedReferences.delete();
+
+      if (!paths.length) {
+        return;
+      }
+
+      for (const path of paths) {
+        triedPaths.add(path);
+      }
+
+      const contents = await Promise.all(paths.map((path: string) => retrieveContents(path)));
+      let hasNewReferencedFiles = false;
+
+      for (const [index, path] of paths.entries()) {
+        const referencedContents = contents[index];
+
+        if (!referencedContents) {
+          continue;
+        }
+
+        const referencedWasmFile = vue.markRaw(new _wasmLocApi.File(path));
+
+        this._referencedWasmFiles.push(referencedWasmFile);
+
+        referencedWasmFile.setContents(referencedContents);
+
+        hasNewReferencedFiles = true;
+      }
+
+      if (!hasNewReferencedFiles) {
+        return;
+      }
+
+      this._wasmFile.setContents(this._wasmFile.contents());
+
+      this._issues = wasmIssuesToIssues(this._wasmFile.issues);
     }
   }
 

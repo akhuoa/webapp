@@ -198,7 +198,7 @@ export const filePath = (
           : common.xxh64(fileFilePathOrFileContents);
 };
 
-export const file = (
+const unresolvedFile = (
   fileFilePathOrFileContents: string | Uint8Array | File,
   dataUrlFileName: string,
   dataUrlCounter: number,
@@ -267,6 +267,54 @@ export const file = (
         reject(new Error(common.formatError(error)));
       });
   });
+};
+
+// Retrieve the contents of a file referenced by another one (e.g., a CellML file imported by another one), if it is a
+// remote file, returning null if it cannot be retrieved.
+// Note: a local file cannot be retrieved in OpenCOR's Web app, which has no access to the file system.
+
+const referencedFileContents = async (path: string, signal?: AbortSignal): Promise<Uint8Array | null> => {
+  if (!common.isUrl(path)) {
+    return null;
+  }
+
+  try {
+    const response = await common.fetchThroughCorsProxy(path, 'file', signal);
+
+    return response.ok ? new Uint8Array(await response.arrayBuffer()) : null;
+  } catch (error: unknown) {
+    signal?.throwIfAborted();
+
+    console.warn(`OpenCOR: failed to retrieve the referenced file '${path}':`, common.formatError(error));
+
+    return null;
+  }
+};
+
+// Retrieve a file and, in OpenCOR's Web app, resolve its references (e.g., the imports of a CellML file or the model
+// sources of a SED-ML file), which OpenCOR resolves itself (see locApi.File.resolveReferences()).
+// Note: if something goes wrong while resolving the references of the file (e.g., if the given signal gets aborted),
+//       then we must release the file since we are going to throw, i.e. the caller won't be able to release it.
+
+export const file = async (
+  fileFilePathOrFileContents: string | Uint8Array | File,
+  dataUrlFileName: string,
+  dataUrlCounter: number,
+  signal?: AbortSignal
+): Promise<locApi.File> => {
+  const res = await unresolvedFile(fileFilePathOrFileContents, dataUrlFileName, dataUrlCounter, signal);
+
+  if (!electronApi) {
+    try {
+      await res.resolveReferences((path: string) => referencedFileContents(path, signal));
+    } catch (error: unknown) {
+      res.release();
+
+      throw error;
+    }
+  }
+
+  return res;
 };
 
 // A method to retrieve the simulation data information for a given name from an instance task.
