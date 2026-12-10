@@ -133,6 +133,30 @@ export const useTheme = vueusecore.createGlobalState(() => {
 
   let themeChangingAnimationFrame = 0;
 
+  // Update the theme colour of our document, so that the title bar of OpenCOR's Web app, when installed, follows our
+  // theme rather than that of the system.
+  // Note #1: we only do this if our document is ours to change (i.e. if OpenCOR is not used as a library, see
+  //          common.ownDocumentTitle()), since the theme colour of a page that embeds OpenCOR is not ours to change.
+  // Note #2: our theme colours are those of the theme-color meta tags in index.html, i.e. one for each colour scheme
+  //          (see their media attribute). With our system theme, each meta tag gets back its own theme colour, while
+  //          with our light or dark theme, both meta tags get the theme colour of that theme, whatever the system
+  //          theme is.
+
+  const LIGHT_THEME_COLOR = '#ffffff';
+  const DARK_THEME_COLOR = '#18181b';
+
+  const updateThemeColor = () => {
+    if (!common.isDocumentTitleOwned()) {
+      return;
+    }
+
+    for (const meta of document.querySelectorAll<HTMLMetaElement>('meta[name="theme-color"]')) {
+      const isDarkThemeColor = _theme.value === 'system' ? meta.media.includes('dark') : isDarkMode.value;
+
+      meta.content = isDarkThemeColor ? DARK_THEME_COLOR : LIGHT_THEME_COLOR;
+    }
+  };
+
   const updateDocumentClasses = () => {
     const documentElement = document.documentElement;
 
@@ -142,6 +166,8 @@ export const useTheme = vueusecore.createGlobalState(() => {
 
     documentElement.classList.toggle('opencor-light-mode', isLightMode.value);
     documentElement.classList.toggle('opencor-dark-mode', isDarkMode.value);
+
+    updateThemeColor();
 
     themeChangingAnimationFrame = requestAnimationFrame(() => {
       themeChangingAnimationFrame = requestAnimationFrame(() => {
