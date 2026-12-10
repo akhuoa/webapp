@@ -8,6 +8,14 @@
 //          content and, if we get something else, tell it what we expected (e.g., not mention CSV files when a file is
 //          to be opened). The kind of content may not be given (e.g., by an older version of the app), in which case we
 //          accept any of them.
+// Note #3: the proxy also returns libOpenCOR's files (i.e. its JavaScript glue and its WebAssembly module), but only
+//          from https://opencor.ws (see isLibopencorUrl()), so that it doesn't act as a general CORS proxy for
+//          JavaScript (which could, for instance, be used to get around a Content Security Policy that allows scripts
+//          from the proxy) or WebAssembly. Such a file is recognised from its URL, whatever kind of content is expected
+//          (see Note #2). Unlike any other content, it is returned with its actual MIME type (see
+//          libopencorContentHeaders()), so that a browser can use it as is (e.g., import libOpenCOR's glue or compile
+//          libOpenCOR's WebAssembly module using WebAssembly.compileStreaming()). This is fine since we know where it
+//          comes from.
 
 const CORS_HEADERS = {
   'Access-Control-Allow-Origin': '*',
@@ -21,6 +29,24 @@ const CONTENT_HEADERS = {
   'Content-Type': 'application/octet-stream',
   'Content-Security-Policy': "sandbox; default-src 'none'",
   'X-Content-Type-Options': 'nosniff'
+};
+
+const LIBOPENCOR_CONTENT_TYPES = {
+  js: 'text/javascript',
+  wasm: 'application/wasm'
+};
+
+const libopencorContentHeaders = (url) => {
+  // Return the headers for the libOpenCOR file at the given URL, i.e. our CORS headers and its actual MIME type (see
+  // Note #3 at the top of this file).
+  // Note: we don't sandbox a libOpenCOR file since it is meant to be executed (e.g., a Content Security Policy of
+  //       "default-src 'none'" would prevent libOpenCOR's glue from doing anything if it was used as a worker script).
+
+  return {
+    ...CORS_HEADERS,
+    'Content-Type': LIBOPENCOR_CONTENT_TYPES[new URL(url).pathname.split('.').pop()],
+    'X-Content-Type-Options': 'nosniff'
+  };
 };
 
 const CONTENT_KINDS = {
@@ -42,6 +68,10 @@ const MAX_SIZE = 32 * 1024 * 1024; // 32 MB.
 //       forwardRequest()), which means holding two copies of it (i.e. the chunks we read and their concatenation, see
 //       readChunks()), so MAX_SIZE must be small enough for at least two copies of it to fit in the memory available to
 //       a Cloudflare Worker (i.e. 128 MB).
+const MAX_LIBOPENCOR_SIZE = 128 * 1024 * 1024; // 128 MB.
+// Note: libOpenCOR's WebAssembly module may be larger than MAX_SIZE, but a libOpenCOR file is always streamed (see
+//       forwardRequest()), so we never hold a copy of it and can therefore allow it to be larger than the memory
+//       available to a Cloudflare Worker.
 
 const ZIP_LOCAL_FILE_HEADER_SIGNATURE = 0x04034b50;
 const ZIP_CENTRAL_DIRECTORY_HEADER_SIGNATURE = 0x02014b50;
@@ -56,6 +86,28 @@ const extractTargetUrl = (url) => {
 const extractContentKind = (url) => {
   return url.searchParams.get('kind');
 };
+
+const isLibopencorUrl = (targetUrl) => {
+  // Check that the given URL is that of one of libOpenCOR's JavaScript or WebAssembly files on https://opencor.ws,
+  // i.e. the only such files that we return (see Note #3 at the top of this file).
+  // Note: we ignore any query string since it is ignored when serving static files (and the app may add one when it
+  //       retries, see attemptUrl() in src/renderer/src/common/initialisation.ts).
+
+  try {
+    const url = new URL(targetUrl);
+
+    return (
+      url.origin === 'https://opencor.ws' &&
+      !url.username &&
+      !url.password &&
+      /^\/libopencor\/downloads\/wasm\/[\w.-]+\/[\w.-]+\.(?:js|wasm)$/.test(url.pathname)
+    );
+  } catch {
+    return false;
+  }
+};
+
+const LIBOPENCOR_ONLY_MESSAGE = 'The file is not a libOpenCOR file.';
 
 const isValidTargetUrl = (targetUrl) => {
   try {
@@ -187,9 +239,10 @@ const readRest = async (reader, head) => {
   return concatenate(all.chunks, all.length);
 };
 
-const replayStream = (bytes, reader) => {
+const replayStream = (bytes, reader, maxSize) => {
   // Return a stream that first outputs the given bytes (i.e. those we already read to check the content) and then the
-  // rest of the given reader's data, unless there is too much data, in which case the stream errors.
+  // rest of the given reader's data, unless there is more data than the given number of bytes, in which case the
+  // stream errors.
 
   let size = bytes.length;
 
@@ -221,10 +274,10 @@ const replayStream = (bytes, reader) => {
 
       size += value.length;
 
-      if (size > MAX_SIZE) {
+      if (size > maxSize) {
         await reader.cancel().catch(() => {});
 
-        controller.error(new Error(TOO_LARGE_MESSAGE));
+        controller.error(new Error(tooLargeMessage(maxSize)));
 
         return;
       }
@@ -532,7 +585,11 @@ const errorMessage = (error) => {
 // Note: our messages may be shown as is to people (e.g., in a toast, when a file cannot be opened), so they are about
 //       the file that people asked for rather than about our "target" content or URL.
 
-const TOO_LARGE_MESSAGE = `The file is too large (more than ${MAX_SIZE / (1024 * 1024)} MB).`;
+const tooLargeMessage = (maxSize) => {
+  return `The file is too large (more than ${maxSize / (1024 * 1024)} MB).`;
+};
+
+const TOO_LARGE_MESSAGE = tooLargeMessage(MAX_SIZE);
 
 const rejectedResponse = (message) => {
   return errorResponse(message, 403);
@@ -553,8 +610,10 @@ const hasKnownSize = (response) => {
 };
 
 const forwardRequest = async (targetUrl, contentKind, request) => {
-  const filesAccepted = contentKind !== 'csv';
-  const csvFilesAccepted = contentKind !== 'file';
+  const filesAccepted = contentKind === null || contentKind === 'file';
+  const csvFilesAccepted = contentKind === null || contentKind === 'csv';
+  const libopencorFilesAccepted = isLibopencorUrl(targetUrl);
+  const maxSize = libopencorFilesAccepted ? MAX_LIBOPENCOR_SIZE : MAX_SIZE;
 
   const forwardHeaders = new Headers(request.headers);
 
@@ -600,6 +659,15 @@ const forwardRequest = async (targetUrl, contentKind, request) => {
     });
   }
 
+  // Make sure that a libOpenCOR file still comes from one of libOpenCOR's URLs, i.e. that we didn't get redirected
+  // somewhere else.
+
+  if (libopencorFilesAccepted && !isLibopencorUrl(response.url)) {
+    await response.body?.cancel().catch(() => {});
+
+    return rejectedResponse(LIBOPENCOR_ONLY_MESSAGE);
+  }
+
   if (!response.body) {
     return rejectedResponse('The file is empty.');
   }
@@ -608,10 +676,10 @@ const forwardRequest = async (targetUrl, contentKind, request) => {
   // Note: the content length may not be known or, if the content is compressed, it may be smaller than the actual size
   //       of the content, so we also check the size of the content as we read it.
 
-  if (Number(response.headers.get('content-length')) > MAX_SIZE) {
+  if (Number(response.headers.get('content-length')) > maxSize) {
     await response.body.cancel().catch(() => {});
 
-    return rejectedResponse(TOO_LARGE_MESSAGE);
+    return rejectedResponse(tooLargeMessage(maxSize));
   }
 
   // A CellML, SED-ML, CellDL, or CSV file only needs its start to be checked, after which it can be streamed, but only
@@ -629,6 +697,17 @@ const forwardRequest = async (targetUrl, contentKind, request) => {
 
   if (done && !head.length) {
     return rejectedResponse('The file is empty.');
+  }
+
+  // A libOpenCOR file doesn't need to be checked since we know where it comes from (see isLibopencorUrl()), so we
+  // always stream it, even if we don't know its size in advance. This way, we never hold a copy of it (see
+  // MAX_LIBOPENCOR_SIZE).
+
+  if (libopencorFilesAccepted) {
+    return new Response(done ? head : replayStream(head, reader, maxSize), {
+      status: response.status,
+      headers: libopencorContentHeaders(response.url)
+    });
   }
 
   // Read more of the content if it is an XML file which prolog is longer than what we have read so far (see
@@ -656,7 +735,7 @@ const forwardRequest = async (targetUrl, contentKind, request) => {
 
   if (isAcceptedFile || (csvFilesAccepted && !csvIssue)) {
     if (done || hasKnownSize(response)) {
-      return new Response(done ? head : replayStream(head, reader), {
+      return new Response(done ? head : replayStream(head, reader, maxSize), {
         status: response.status,
         headers: CONTENT_HEADERS
       });

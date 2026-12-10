@@ -1,5 +1,6 @@
 import * as common from '../common/common';
 import * as dependencies from '../common/dependencies';
+import * as math from '../common/math';
 
 import { IssueType, type Issue } from './locLoggerApi';
 
@@ -1057,6 +1058,15 @@ export const validateUiJson = (uiJson: UiJson | undefined, options?: ValidateUiJ
       }
 
       outputIdUsed.add(outputData.id);
+
+      if (math.isReservedName(outputData.id)) {
+        res.push(
+          uiJsonIssue(
+            `a simulation data ID must not be the name of a function or constant ('${outputData.id}' is one).`,
+            outputDataPath('id')
+          )
+        );
+      }
     }
 
     if (
@@ -1165,6 +1175,15 @@ export const validateUiJson = (uiJson: UiJson | undefined, options?: ValidateUiJ
         }
 
         outputIdUsed.add(outputExternalDataEntry.id);
+
+        if (math.isReservedName(outputExternalDataEntry.id)) {
+          res.push(
+            uiJsonIssue(
+              `an external data ID must not be the name of a function or constant ('${outputExternalDataEntry.id}' is one).`,
+              outputExternalDataEntryPath('id')
+            )
+          );
+        }
       }
 
       if (
@@ -1185,6 +1204,15 @@ export const validateUiJson = (uiJson: UiJson | undefined, options?: ValidateUiJ
   for (const [outputPlotIndex, outputPlot] of objectEntries(output.plots)) {
     const checkTraceValue = (value: string, axisLabel: 'X value' | 'Y value', path: UiJsonPath): void => {
       if (!valid(...path)) {
+        return;
+      }
+
+      // Note: a blank value (i.e. one that only consists of whitespace) is not empty as far as our schema is concerned,
+      //       and Math.js can parse it (as an expression without a value), so we must check for it ourselves.
+
+      if (!value.trim()) {
+        res.push(uiJsonIssue(`a trace ${axisLabel} must not be empty.`, path));
+
         return;
       }
 

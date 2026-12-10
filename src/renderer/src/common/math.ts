@@ -23,9 +23,14 @@ interface CompiledExpression {
   evaluate: (scope: ExpressionScope) => MathJsResult;
 }
 
+interface MathJsNode {
+  toString: (options?: { implicit?: 'hide' | 'show'; parenthesis?: 'all' | 'auto' | 'keep' }) => string;
+}
+
 interface MathJsLike {
   import: (object: Record<string, MathJsFunction>, options?: { override?: boolean }) => void;
   compile: (expression: string) => CompiledExpression;
+  parse: (expression: string) => MathJsNode;
 }
 
 const ELEMENTWISE_REGEX = /\.([*/^])/g;
@@ -61,8 +66,12 @@ export const expressionIdentifiers = (expression: string): string[] => {
 // The functions and constants that can be used in an expression.
 
 const ALLOWED_FUNCTIONS = new Set([
-  // Note: this list must be kept in sync with the functions imported into Math.js in sharedMathJs(), as well as some
-  //       constants.
+  // Note #1: this list must be kept in sync with the functions imported into Math.js in sharedMathJs(), as well as some
+  //          constants.
+  // Note #2: all these functions are element-wise (e.g., min() and max() take two arguments rather than reduce an
+  //          array), which the interactive view relies on to evaluate a trace at the points of some external data
+  //          rather than at the VOI values of our simulation (see externalDataSamples()). So, a function that works on
+  //          a whole array (e.g., sum() or mean()) must not be added without revisiting that.
 
   'add',
   'subtract',
@@ -109,6 +118,17 @@ const ALLOWED_FUNCTIONS = new Set([
   'e',
   'pi'
 ]);
+
+// A helper function to determine whether a name is reserved, i.e. whether it is the name of a function or constant that
+// can be used in an expression.
+// Note: a data ID must not be a reserved name since it would otherwise shadow the corresponding function or constant
+//       when evaluating an expression (i.e. Math.js looks up a name in the scope first). It also means that the
+//       identifiers of an expression that are not reserved names are those of the data that it uses (see
+//       validateUiJson() in locUiJsonApi.ts and runSimulation() in SimulationExperimentInteractiveView.vue).
+
+export const isReservedName = (name: string): boolean => {
+  return ALLOWED_FUNCTIONS.has(name);
+};
 
 // Our Math.js instance.
 // Note: creating a Math.js instance is expensive, so we create it once and share it between all our Float64ArrayMath
@@ -873,6 +893,58 @@ const sharedMathJs = (): MathJsLike => {
   );
 
   mathJs = res;
+
+  return res;
+};
+
+// A helper function to get the canonical form of an expression, so that expressions that are written differently but
+// mean the same thing (e.g., "2*t", "2 * t", "2t", and "(2*t)") can be recognised as such.
+// Note #1: we parse the expression and turn it back into a string, which normalises spacing, implicit multiplications,
+//          unneeded parentheses, numbers in scientific notation, and element-wise operators (which behave like their
+//          normal counterparts, see Float64ArrayMath.normaliseExpression()), but not equivalent forms that need some
+//          algebra (e.g., "t*2" and "2*t").
+// Note #2: an expression that cannot be parsed is only trimmed. However, if Math.js is not available yet (since it is
+//          loaded asynchronously, see sharedMathJs()), then we don't cache the trimmed expression since it would
+//          otherwise remain our canonical form of that expression even once Math.js has become available.
+// Note #3: we cache the canonical form of the most recently used expressions only (i.e. we use a least recently used
+//          cache), so that our cache doesn't keep growing during a session (e.g., as the X and Y values of some plots
+//          get edited in the settings dialog or as different files get opened).
+
+const MAXIMUM_NUMBER_OF_CANONICAL_EXPRESSIONS = 256;
+
+const canonicalExpressions = new Map<string, string>();
+
+export const canonicalExpression = (expression: string): string => {
+  let res = canonicalExpressions.get(expression);
+
+  if (res !== undefined) {
+    // Move the expression to the end of our cache, i.e. make it our most recently used expression.
+
+    canonicalExpressions.delete(expression);
+    canonicalExpressions.set(expression, res);
+  } else {
+    let math: MathJsLike;
+
+    try {
+      math = sharedMathJs();
+    } catch {
+      return expression.trim();
+    }
+
+    try {
+      res = math.parse(expression.replace(ELEMENTWISE_REGEX, '$1')).toString({ implicit: 'show', parenthesis: 'auto' });
+    } catch {
+      res = expression.trim();
+    }
+
+    canonicalExpressions.set(expression, res);
+
+    // Remove our least recently used expression (i.e. the first one in our cache), if our cache has become too big.
+
+    if (canonicalExpressions.size > MAXIMUM_NUMBER_OF_CANONICAL_EXPRESSIONS) {
+      canonicalExpressions.delete(canonicalExpressions.keys().next().value as string);
+    }
+  }
 
   return res;
 };

@@ -217,8 +217,8 @@ const xParameter = vue.ref(instanceTask ? instanceTask.voiName() : '');
 const yParameter = vue.ref(instanceTask ? instanceTask.stateName(0) : '');
 
 const data = vue.ref<PlotData>({
-  xAxisTitle: instanceTask ? common.escapeHtml(xParameter.value) : undefined,
-  yAxisTitle: instanceTask ? common.escapeHtml(yParameter.value) : undefined,
+  xAxis: { title: instanceTask ? common.escapeHtml(xParameter.value) : undefined },
+  yAxis: { title: instanceTask ? common.escapeHtml(yParameter.value) : undefined },
   traces: []
 });
 
@@ -691,8 +691,6 @@ const retrieveLiveData = (task: locSedApi.SedInstanceTask, dataSize: number): Li
 const updatePlot = (dataSize: number = 0): void => {
   if (!instanceTask) {
     data.value = {
-      xAxisTitle: undefined,
-      yAxisTitle: undefined,
       traces: []
     };
 
@@ -743,10 +741,14 @@ const updatePlot = (dataSize: number = 0): void => {
   }
 
   data.value = {
-    xAxisTitle: common.escapeHtml(xParameter.value),
-    yAxisTitle: common.escapeHtml(yParameter.value),
-    xAxisRange,
-    yAxisRange,
+    xAxis: {
+      title: common.escapeHtml(xParameter.value),
+      range: xAxisRange
+    },
+    yAxis: {
+      title: common.escapeHtml(yParameter.value),
+      range: yAxisRange
+    },
     traces: [
       {
         name: vueCommon.traceName(undefined, xParameter.value, yParameter.value),
@@ -754,7 +756,7 @@ const updatePlot = (dataSize: number = 0): void => {
         x: xData,
         yValue: yParameter.value,
         y: yData,
-        color: colors.DEFAULT_COLOR
+        line: { color: colors.DEFAULT_COLOR }
       }
     ]
   };

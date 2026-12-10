@@ -93,6 +93,12 @@ jobs:
           echo "CSC_LINK=$(echo $MACOS_CSC_LINK)" >> $GITHUB_ENV
           echo "CSC_KEY_PASSWORD=$(echo $MACOS_CSC_KEY_PASSWORD)" >> $GITHUB_ENV
           echo -n $DEVELOPER_ID_APPLICATION_CERTIFICATE_BASE64 | base64 -d > $MACOS_CSC_LINK
+      - name: Install Node.js
+        # cmake-js, which we use to build libOpenCOR.node, is run using Node.js and requires a recent version of it (see
+        # the "engines" field in its package.json), which is not necessarily the version that comes with our runners.
+        uses: actions/setup-node@v7
+        with:
+          node-version: 'lts/*'
       - name: Install bun
         uses: oven-sh/setup-bun@v2
       - name: Install libopenjp2-tools (Linux ARM only)

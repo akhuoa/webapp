@@ -178,6 +178,49 @@ const fetchChangelog = (toVersion: string): Promise<OpenCORChangelogEntry[] | nu
   return res;
 };
 
+// Split the description of a change into its parts, i.e. some plain text, some code (`...`), some bold text (**...**),
+// and some italic text (*...*), so that it can be rendered without using v-html (and therefore without any risk of
+// injecting some HTML).
+// Note #1: this is only a small subset of Markdown, which cannot be nested (e.g., `**` in some code is not bold text)
+//          and whose bold and italic text must neither start nor end with a space (e.g., 2 * 3 * 4 is not italic text).
+// Note #2: a marker without a matching closing marker (e.g., a lone backtick) is kept as plain text.
+
+export type ChangelogDescriptionPartType = 'text' | 'code' | 'bold' | 'italic';
+
+export interface ChangelogDescriptionPart {
+  type: ChangelogDescriptionPartType;
+  text: string;
+}
+
+const DESCRIPTION_MARKUP_REGEX = /`([^`]+)`|\*\*(\S(?:[^*]*\S)?)\*\*|\*(\S(?:[^*]*\S)?)\*/g;
+
+const changelogDescriptionParts = (description: string): ChangelogDescriptionPart[] => {
+  const res: ChangelogDescriptionPart[] = [];
+  let index = 0;
+
+  for (const match of description.matchAll(DESCRIPTION_MARKUP_REGEX)) {
+    if (match.index > index) {
+      res.push({ type: 'text', text: description.slice(index, match.index) });
+    }
+
+    if (match[1] !== undefined) {
+      res.push({ type: 'code', text: match[1] });
+    } else if (match[2] !== undefined) {
+      res.push({ type: 'bold', text: match[2] });
+    } else {
+      res.push({ type: 'italic', text: match[3] as string });
+    }
+
+    index = match.index + match[0].length;
+  }
+
+  if (index < description.length) {
+    res.push({ type: 'text', text: description.slice(index) });
+  }
+
+  return res;
+};
+
 // Export our changelog functions.
 
-export { changelog, fetchChangelog };
+export { changelog, changelogDescriptionParts, fetchChangelog };
