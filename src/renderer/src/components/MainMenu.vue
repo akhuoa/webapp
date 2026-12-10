@@ -821,6 +821,34 @@ useOpenCORKeyStroke((event: KeyboardEvent) => {
   align-items: center;
 }
 
+/**
+ * When OpenCOR's Web app is installed and its window controls overlay is visible (see display_override in
+ * public/manifest.webmanifest), our menubar takes the place of the title bar. It then stays within the title bar area,
+ * i.e. away from the window controls (on the left on macOS, and on the right on Windows and Linux), and lets the user
+ * drag the window (or double-click to maximise/restore it), except over our root items and buttons.
+ * Note #1: the user can switch between our menubar and the browser's title bar using the button that the browser adds
+ *          to the title bar, which switches our display mode between window-controls-overlay and standalone.
+ * Note #2: env(titlebar-area-*) is only defined when the window controls overlay is visible, hence our fallbacks.
+ * Note #3: an element is not draggable if it is not part of the draggable region (i.e. our menubar) or if it is part of
+ *          a non-draggable region. Our "New version available" link is positioned outside of the box of its parent
+ *          (see .update-link below), so it needs to be made non-draggable itself, or it couldn't be clicked.
+ */
+
+@media (display-mode: window-controls-overlay) {
+  .p-menubar {
+    min-height: env(titlebar-area-height, 0px);
+    padding-left: calc(env(titlebar-area-x, 0px) + 0.25rem);
+    padding-right: calc(100vw - env(titlebar-area-x, 0px) - env(titlebar-area-width, 100vw) + 0.25rem);
+    -webkit-app-region: drag;
+  }
+
+  :deep(.p-menubar-root-list),
+  :deep(.p-menubar-end),
+  .update-link {
+    -webkit-app-region: no-drag;
+  }
+}
+
 :deep(.p-menubar-root-list) {
   gap: 0.125rem;
 }
