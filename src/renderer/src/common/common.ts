@@ -496,6 +496,13 @@ export const hasSaveFilePicker = (): boolean => {
   return typeof window !== 'undefined' && !!(window as unknown as WindowWithSaveFilePicker).showSaveFilePicker;
 };
 
+// The open file picker of the File System Access API (only Chromium-based Web browsers have it), which, unlike an input
+// element of type file, gives us the handle of the selected file(s), so that they can then be saved where they are.
+
+export interface WindowWithOpenFilePicker {
+  showOpenFilePicker?: (options?: { multiple?: boolean }) => Promise<FileSystemFileHandle[]>;
+}
+
 // A method to trigger a browser download for a file.
 
 const DOWNLOAD_OBJECT_URL_LIFETIME = 60000; // 60 seconds.

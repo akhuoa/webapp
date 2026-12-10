@@ -2178,8 +2178,53 @@ trackCleanup(
   })
 );
 
-const onOpenMenu = (): void => {
+const onOpenMenu = async (): Promise<void> => {
   if (props.omex) {
+    return;
+  }
+
+  // Use the open file picker, if available, so that we get the handle of the selected file(s), otherwise fall back to
+  // our input element of type file.
+  // Note #1: the open file picker may fail (e.g., if OpenCOR's Web app is embedded in a cross-origin iframe), in which
+  //          case we also fall back to our input element of type file.
+  // Note #2: our input element of type file may not get to show its dialog if the open file picker failed after having
+  //          consumed the user activation, but there is nothing that we can do about it.
+
+  const showOpenFilePicker = (window as unknown as common.WindowWithOpenFilePicker).showOpenFilePicker;
+
+  if (!electronApi && showOpenFilePicker) {
+    let selectedFileHandles: FileSystemFileHandle[];
+
+    try {
+      selectedFileHandles = await showOpenFilePicker.call(window, { multiple: true });
+    } catch (error: unknown) {
+      if (error instanceof DOMException && error.name === 'AbortError') {
+        return;
+      }
+
+      console.warn('OpenCOR: failed to show the open file picker:', common.formatError(error));
+
+      filesRef.value?.click();
+
+      return;
+    }
+
+    const files: File[] = [];
+
+    for (const fileHandle of selectedFileHandles) {
+      try {
+        const file = await fileHandle.getFile();
+
+        fileHandles.set(file, fileHandle);
+
+        files.push(file);
+      } catch (error: unknown) {
+        reportFileIssue(fileHandle.name, common.formatMessage(common.formatError(error)));
+      }
+    }
+
+    openFiles(files);
+
     return;
   }
 
@@ -2194,7 +2239,7 @@ const onOpenAction = (): void => {
   if (electronApi) {
     electronApi.showOpenDialog();
   } else {
-    onOpenMenu();
+    void onOpenMenu();
   }
 };
 
