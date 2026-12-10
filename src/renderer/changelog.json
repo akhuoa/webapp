@@ -1,5 +1,14 @@
 [
   {
+    "version": "1.20261210.1",
+    "changes": [
+      {
+        "type": "fixed",
+        "description": "Older versions of OpenCOR's Web app, which retrieve libOpenCOR through our CORS proxy, can load libOpenCOR again."
+      }
+    ]
+  },
+  {
     "version": "1.20261210.0",
     "changes": [
       {
