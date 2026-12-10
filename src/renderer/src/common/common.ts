@@ -504,10 +504,12 @@ export interface WindowWithOpenFilePicker {
 }
 
 // The launch queue of the Launch Handler API (only Chromium-based Web browsers have it), through which an installed Web
-// app that is already running gets to know about it being launched again (see launch_handler in manifest.webmanifest).
+// app that is already running gets to know about it being launched again (see launch_handler in manifest.webmanifest),
+// possibly with some files to open (see file_handlers in manifest.webmanifest).
 
 export interface WebAppLaunchParams {
   targetURL?: string;
+  files?: FileSystemHandle[];
 }
 
 export interface WindowWithLaunchQueue {

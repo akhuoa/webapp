@@ -2214,26 +2214,33 @@ const onOpenMenu = async (): Promise<void> => {
       return;
     }
 
-    const files: File[] = [];
-
-    for (const fileHandle of selectedFileHandles) {
-      try {
-        const file = await fileHandle.getFile();
-
-        fileHandles.set(file, fileHandle);
-
-        files.push(file);
-      } catch (error: unknown) {
-        reportFileIssue(fileHandle.name, common.formatMessage(common.formatError(error)));
-      }
-    }
-
-    void openFiles(files);
+    void openFileHandles(selectedFileHandles);
 
     return;
   }
 
   filesRef.value?.click();
+};
+
+// Open the files with the given file handles, keeping track of their file handle so that they can be saved where they
+// are.
+
+const openFileHandles = async (fileHandlesToOpen: FileSystemFileHandle[]): Promise<void> => {
+  const files: File[] = [];
+
+  for (const fileHandle of fileHandlesToOpen) {
+    try {
+      const file = await fileHandle.getFile();
+
+      fileHandles.set(file, fileHandle);
+
+      files.push(file);
+    } catch (error: unknown) {
+      reportFileIssue(fileHandle.name, common.formatMessage(common.formatError(error)));
+    }
+  }
+
+  await openFiles(files);
 };
 
 // Open action, i.e. from our background (see BackgroundComponent.vue).
@@ -2923,7 +2930,10 @@ const urlAction = (url: { search: string; hash: string }): string | null => {
 //          Our launch queue consumer gets called straight away, while the action of our URL only gets handled once we
 //          are initialised, so the action of the launch that opened our window cannot get handled twice.
 // Note #3: we may be launched again before being initialised, in which case we wait for our initialisation to be done
-//          before handling the action (see below).
+//          before handling the launch (see below).
+// Note #4: we may be launched with some files to open (i.e. the files that were opened with OpenCOR's Web app from the
+//          file explorer, see file_handlers in manifest.webmanifest), including when we are first launched, in which
+//          case we open them with their file handle, so that they can be saved where they are.
 
 let initialLaunchAction: string | null = !electronApi && isFullWebApp.value ? urlAction(window.location) : null;
 
@@ -2959,6 +2969,18 @@ if (!electronApi && isFullWebApp.value && launchQueue) {
   };
 
   launchQueue.setConsumer((launchParams: common.WebAppLaunchParams) => {
+    const launchFileHandles = (launchParams.files ?? []).filter(
+      (fileHandle: FileSystemHandle): fileHandle is FileSystemFileHandle => fileHandle.kind === 'file'
+    );
+
+    if (launchFileHandles.length) {
+      whenInitialised(() => {
+        handleExternalRequest(() => {
+          void openFileHandles(launchFileHandles);
+        });
+      });
+    }
+
     const action = launchAction(launchParams);
 
     if (action === null) {
