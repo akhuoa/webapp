@@ -137,6 +137,18 @@ export const isInstalledWebApp = (): boolean => {
   );
 };
 
+// A method to determine whether OpenCOR can use the same keyboard shortcuts as a native application (e.g., Ctrl+O
+// rather than Ctrl+Alt+O), i.e. whether it runs in OpenCOR or as an installed Web app. Otherwise, i.e. in a browser
+// tab, the browser keeps some of those shortcuts for itself (e.g., Ctrl+W), hence we add Alt to all of them.
+// Note #1: in an installed Web app, i.e. in its own window, the browser lets the page handle those shortcuts first.
+// Note #2: when OpenCOR is used as a library (i.e. if the title of our document is not ours, see ownDocumentTitle()),
+//          its host application may itself be installed, but its keyboard shortcuts are not ours to take, so we keep
+//          using Alt.
+
+export const hasNativeShortcuts = (): boolean => {
+  return !!electronApi || (isDocumentTitleOwned() && isInstalledWebApp());
+};
+
 // Some methods to let OpenCOR own the title of its document (e.g., to show the name of the selected file in it, see
 // ContentsComponent.vue), which is only the case when OpenCOR is not used as a library (see main.ts) since the title of
 // a page that embeds OpenCOR is not ours to change.

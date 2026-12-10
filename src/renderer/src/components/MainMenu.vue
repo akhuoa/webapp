@@ -75,6 +75,7 @@ const { themeCanBeChanged } = useOpenCORContext();
 
 const isWindowsOrLinux = common.isWindows() || common.isLinux();
 const isMacOs = common.isMacOs();
+const hasNativeShortcuts = common.hasNativeShortcuts();
 const hasSaveFilePicker = common.hasSaveFilePicker();
 const updateAvailable = version.updateAvailable;
 
@@ -197,6 +198,50 @@ const MENUBAR_PT = {
   }
 };
 
+// The label of a keyboard shortcut, i.e. the given native shortcut (e.g., "Ctrl+Shift+O" and "⇧⌘O", as in
+// src/main/MainMenu.ts) or, in a browser tab, that shortcut with Alt (e.g., "Ctrl+Shift+Alt+O" and "⌥⇧⌘O", see
+// common.hasNativeShortcuts()), unless the given shortcut cannot be native (see hasNativeCloseShortcut).
+// Note #1: on macOS, the modifiers are listed in Apple's order, i.e. ⌃, ⌥, ⇧, and then ⌘.
+// Note #2: when installed on macOS, OpenCOR's Web app doesn't get ⌘W since the browser handles it first (as the key
+//          equivalent of its Close Window menu item), so it would close our window rather than our current file. So,
+//          we keep using ⌥⌘W to close a file in that case.
+
+const MACOS_MODIFIERS = ['⌃', '⌥', '⇧', '⌘'];
+
+const hasNativeCloseShortcut = hasNativeShortcuts && !isMacOs;
+
+const shortcut = (
+  windowsOrLinuxShortcut: string,
+  macOsShortcut: string,
+  hasNativeShortcut: boolean = hasNativeShortcuts
+): string | undefined => {
+  if (isWindowsOrLinux) {
+    if (hasNativeShortcut) {
+      return windowsOrLinuxShortcut;
+    }
+
+    const keys = windowsOrLinuxShortcut.split('+');
+
+    return [...keys.slice(0, -1), 'Alt', ...keys.slice(-1)].join('+');
+  }
+
+  if (isMacOs) {
+    if (hasNativeShortcut) {
+      return macOsShortcut;
+    }
+
+    const characters = Array.from(macOsShortcut);
+    const modifiers = characters.filter((character: string) => MACOS_MODIFIERS.includes(character));
+
+    return [
+      ...MACOS_MODIFIERS.filter((modifier: string) => modifier === '⌥' || modifiers.includes(modifier)),
+      ...characters.filter((character: string) => !MACOS_MODIFIERS.includes(character))
+    ].join('');
+  }
+
+  return undefined;
+};
+
 // Menu items, which are computed so that they can be reactive to changes in our props, and which return the keyboard
 // focus to where it was when selected (see returnFocusOnCommand() above).
 
@@ -207,7 +252,7 @@ const menuItems = vue.computed(() => [
       {
         label: 'Open...',
         icon: 'pi pi-folder-open',
-        shortcut: isWindowsOrLinux ? 'Ctrl+Alt+O' : isMacOs ? '⌥⌘O' : undefined,
+        shortcut: shortcut('Ctrl+O', '⌘O'),
         command: () => {
           emit('open');
         }
@@ -215,7 +260,7 @@ const menuItems = vue.computed(() => [
       {
         label: 'Open Location...',
         icon: 'pi pi-link',
-        shortcut: isWindowsOrLinux ? 'Ctrl+Shift+Alt+O' : isMacOs ? '⌥⇧⌘O' : undefined,
+        shortcut: shortcut('Ctrl+Shift+O', '⇧⌘O'),
         command: () => {
           emit('openLocation');
         }
@@ -241,7 +286,7 @@ const menuItems = vue.computed(() => [
           {
             label: 'Most Recent',
             icon: 'pi pi-clock',
-            shortcut: isWindowsOrLinux ? 'Ctrl+Shift+Alt+T' : isMacOs ? '⌥⇧⌘T' : undefined,
+            shortcut: shortcut('Ctrl+Shift+T', '⇧⌘T'),
             command: reopenMostRecentFile,
             disabled: () => !props.recentFilePaths.length
           },
@@ -280,7 +325,7 @@ const menuItems = vue.computed(() => [
             {
               label: 'Save',
               icon: 'pi pi-save',
-              shortcut: isWindowsOrLinux ? 'Ctrl+Alt+S' : isMacOs ? '⌥⌘S' : undefined,
+              shortcut: shortcut('Ctrl+S', '⌘S'),
               command: () => {
                 emit('save');
               },
@@ -289,7 +334,7 @@ const menuItems = vue.computed(() => [
             {
               label: 'Save As...',
               icon: 'pi pi-file-export',
-              shortcut: isWindowsOrLinux ? 'Ctrl+Shift+Alt+S' : isMacOs ? '⌥⇧⌘S' : undefined,
+              shortcut: shortcut('Ctrl+Shift+S', '⇧⌘S'),
               command: () => {
                 emit('saveAs');
               },
@@ -300,7 +345,7 @@ const menuItems = vue.computed(() => [
             {
               label: 'Download',
               icon: 'pi pi-download',
-              shortcut: isWindowsOrLinux ? 'Ctrl+Alt+S' : isMacOs ? '⌥⌘S' : undefined,
+              shortcut: shortcut('Ctrl+S', '⌘S'),
               command: () => {
                 emit('download');
               },
@@ -311,7 +356,7 @@ const menuItems = vue.computed(() => [
       {
         label: 'Next File',
         icon: 'pi pi-arrow-right',
-        shortcut: isWindowsOrLinux ? 'Ctrl+Alt+Tab' : isMacOs ? '⌃⌥⇥' : undefined,
+        shortcut: shortcut('Ctrl+Tab', '⌃⇥'),
         command: () => {
           emit('nextFile');
         },
@@ -320,7 +365,7 @@ const menuItems = vue.computed(() => [
       {
         label: 'Previous File',
         icon: 'pi pi-arrow-left',
-        shortcut: isWindowsOrLinux ? 'Ctrl+Shift+Alt+Tab' : isMacOs ? '⌃⌥⇧⇥' : undefined,
+        shortcut: shortcut('Ctrl+Shift+Tab', '⌃⇧⇥'),
         command: () => {
           emit('previousFile');
         },
@@ -330,7 +375,7 @@ const menuItems = vue.computed(() => [
       {
         label: 'Close',
         icon: 'pi pi-times',
-        shortcut: isWindowsOrLinux ? 'Ctrl+Alt+W' : isMacOs ? '⌥⌘W' : undefined,
+        shortcut: shortcut('Ctrl+W', '⌘W', hasNativeCloseShortcut),
         command: () => {
           emit('close');
         },
@@ -353,7 +398,7 @@ const menuItems = vue.computed(() => [
       {
         label: 'Settings...',
         icon: 'pi pi-cog',
-        shortcut: isWindowsOrLinux ? 'Ctrl+Alt+,' : isMacOs ? '⌥⌘,' : undefined,
+        shortcut: shortcut('Ctrl+,', '⌘,'),
         command: () => {
           emit('settings');
         }
@@ -648,8 +693,13 @@ const blurMainMenu = (): void => {
   }
 };
 
-// Keyboard shortcuts.
+// Keyboard shortcuts, i.e. those of OpenCOR (see src/main/MainMenu.ts) or, in a browser tab, those shortcuts with Alt
+// (see common.hasNativeShortcuts()).
 // Note: we match the letter of a shortcut rather than its physical key (see common.shortcutLetter()).
+
+const hasShortcutAltKey = (event: KeyboardEvent, hasNativeShortcut: boolean = hasNativeShortcuts): boolean => {
+  return event.altKey !== hasNativeShortcut;
+};
 
 useOpenCORKeyStroke((event: KeyboardEvent) => {
   const letter = common.shortcutLetter(event);
@@ -662,15 +712,15 @@ useOpenCORKeyStroke((event: KeyboardEvent) => {
     } else {
       focusMainMenu();
     }
-  } else if (common.isCtrlOrCmd(event) && !event.shiftKey && event.altKey && letter === 'O') {
+  } else if (common.isCtrlOrCmd(event) && !event.shiftKey && hasShortcutAltKey(event) && letter === 'O') {
     event.preventDefault();
 
     emit('open');
-  } else if (common.isCtrlOrCmd(event) && event.shiftKey && event.altKey && letter === 'O') {
+  } else if (common.isCtrlOrCmd(event) && event.shiftKey && hasShortcutAltKey(event) && letter === 'O') {
     event.preventDefault();
 
     emit('openLocation');
-  } else if (common.isCtrlOrCmd(event) && event.shiftKey && event.altKey && letter === 'T') {
+  } else if (common.isCtrlOrCmd(event) && event.shiftKey && hasShortcutAltKey(event) && letter === 'T') {
     event.preventDefault();
 
     reopenMostRecentFile();
@@ -679,7 +729,7 @@ useOpenCORKeyStroke((event: KeyboardEvent) => {
     props.canSave &&
     common.isCtrlOrCmd(event) &&
     !event.shiftKey &&
-    event.altKey &&
+    hasShortcutAltKey(event) &&
     letter === 'S'
   ) {
     event.preventDefault();
@@ -690,7 +740,7 @@ useOpenCORKeyStroke((event: KeyboardEvent) => {
     props.canSaveAs &&
     common.isCtrlOrCmd(event) &&
     event.shiftKey &&
-    event.altKey &&
+    hasShortcutAltKey(event) &&
     letter === 'S'
   ) {
     event.preventDefault();
@@ -701,19 +751,25 @@ useOpenCORKeyStroke((event: KeyboardEvent) => {
     props.canSaveAs &&
     common.isCtrlOrCmd(event) &&
     !event.shiftKey &&
-    event.altKey &&
+    hasShortcutAltKey(event) &&
     letter === 'S'
   ) {
     event.preventDefault();
 
     emit('download');
-  } else if (props.hasFiles && common.isCtrlOrCmd(event) && !event.shiftKey && event.altKey && letter === 'W') {
+  } else if (
+    props.hasFiles &&
+    common.isCtrlOrCmd(event) &&
+    !event.shiftKey &&
+    hasShortcutAltKey(event, hasNativeCloseShortcut) &&
+    letter === 'W'
+  ) {
     event.preventDefault();
 
     emit('close');
 
     /* TODO: enable the settings menu once we have settings for OpenCOR's Web app.
-  } else if (common.isCtrlOrCmd(event) && !event.shiftKey && event.altKey && event.code === 'Comma') {
+  } else if (common.isCtrlOrCmd(event) && !event.shiftKey && hasShortcutAltKey(event) && event.code === 'Comma') {
     event.preventDefault();
 
     emit('settings');

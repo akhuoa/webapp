@@ -50,7 +50,6 @@ import * as vue from 'vue';
 
 import * as common from '../common/common';
 import { COPYRIGHT } from '../common/constants';
-import { electronApi } from '../common/electronApi';
 import { vHint } from '../common/hint';
 import { currentVersion } from '../common/version';
 
@@ -113,6 +112,7 @@ const recentFiles = vue.computed<{ path: string; name: string; location: string 
 
 const isWindowsOrLinux = common.isWindows() || common.isLinux();
 const isMacOs = common.isMacOs();
+const hasNativeShortcuts = common.hasNativeShortcuts();
 
 const shortcut = (windowsOrLinuxShortcut: string, macOsShortcut: string): string | undefined => {
   return isWindowsOrLinux ? windowsOrLinuxShortcut : isMacOs ? macOsShortcut : undefined;
@@ -122,7 +122,7 @@ const ACTIONS: { label: string; icon: string; shortcut?: string; command: () => 
   {
     label: 'Open...',
     icon: 'pi pi-folder-open',
-    shortcut: electronApi ? shortcut('Ctrl+O', '⌘O') : shortcut('Ctrl+Alt+O', '⌥⌘O'),
+    shortcut: hasNativeShortcuts ? shortcut('Ctrl+O', '⌘O') : shortcut('Ctrl+Alt+O', '⌥⌘O'),
     command: () => {
       emit('open');
     }
@@ -130,7 +130,7 @@ const ACTIONS: { label: string; icon: string; shortcut?: string; command: () => 
   {
     label: 'Open Location...',
     icon: 'pi pi-link',
-    shortcut: electronApi ? shortcut('Ctrl+Shift+O', '⇧⌘O') : shortcut('Ctrl+Shift+Alt+O', '⌥⇧⌘O'),
+    shortcut: hasNativeShortcuts ? shortcut('Ctrl+Shift+O', '⇧⌘O') : shortcut('Ctrl+Shift+Alt+O', '⌥⇧⌘O'),
     command: () => {
       emit('openLocation');
     }
