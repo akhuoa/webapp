@@ -173,6 +173,7 @@ import { settings } from '../common/settings';
 import * as version from '../common/version';
 import { useViewRegistry, ViewCategory } from '../common/viewRegistry';
 import * as vueCommon from '../common/vueCommon';
+import * as webAppSession from '../common/webAppSession';
 import * as webAppStorage from '../common/webAppStorage';
 import ContentsComponent from '../components/ContentsComponent.vue';
 import { provideOpenCORContext } from '../components/OpenCORContext';
@@ -814,6 +815,8 @@ vue.watch(
 
       if (isFullWebApp.value) {
         version.startCheck();
+
+        void startSession();
       }
     }
   },
@@ -2532,6 +2535,52 @@ const onClearRecentFilesMenu = (): void => {
 
   updateStoredRecentFiles(() => []);
 };
+
+// Session of OpenCOR's Web app, i.e. the files that are open and the file that is selected (see webAppSession.ts).
+// Note #1: we only start keeping track of our session once we are initialised, since this is when files can be opened.
+// Note #2: only a file that is a remote file (i.e. a URL) or a local file with a file handle can be part of our
+//          session, and if the selected file cannot be part of it, then the first file that can be part of it is
+//          selected instead, like in OpenCOR (see currentFilesToReopen() in MainWindow.ts).
+
+let sessionStarted = false;
+
+const updateSession = (): void => {
+  if (!sessionStarted || !contentsRef.value) {
+    return;
+  }
+
+  const files: webAppSession.WebAppSessionFile[] = [];
+
+  for (const openedFile of contentsRef.value.openedFiles) {
+    const source = openedFile.fileHandle ?? (common.isUrl(openedFile.filePath) ? openedFile.filePath : null);
+
+    if (source) {
+      files.push({ filePath: openedFile.filePath, source });
+    }
+  }
+
+  const selectedFilePath = contentsRef.value.selectedFilePath;
+
+  webAppSession.update(
+    files,
+    files.some((file) => file.filePath === selectedFilePath) ? selectedFilePath : (files[0]?.filePath ?? '')
+  );
+};
+
+const startSession = async (): Promise<void> => {
+  await webAppSession.start();
+
+  sessionStarted = true;
+
+  updateSession();
+};
+
+vue.watch(
+  () => [contentsRef.value?.openedFiles, contentsRef.value?.selectedFilePath],
+  () => {
+    updateSession();
+  }
+);
 
 // Recent files, as listed on our start screen (see BackgroundComponent.vue).
 // Note: in OpenCOR, our recent files are kept by our main process, which lets us know about them (see

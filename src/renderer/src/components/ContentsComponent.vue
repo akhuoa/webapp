@@ -1913,6 +1913,24 @@ const simulationData = (modelParameters: string[]): Promise<OpenCORSimulationDat
 
 // Some exposed methods.
 
+// The files that are open, in the order of their file tabs and with their file handle, if any, as well as the file that
+// is selected, so that OpenCOR's Web app can keep track of its session (see webAppSession.ts).
+
+interface OpenedFile {
+  filePath: string;
+  fileHandle?: FileSystemFileHandle;
+}
+
+const openedFiles = vue.computed<OpenedFile[]>(() => {
+  return fileTabs.value.map((fileTab) => {
+    return { filePath: fileTab.file.path(), fileHandle: fileTab.fileHandle };
+  });
+});
+
+const selectedFilePath = vue.computed<string>(() => {
+  return activeFile.value;
+});
+
 defineExpose({
   // General methods.
 
@@ -1928,9 +1946,11 @@ defineExpose({
   hasFiles,
   hasSeveralFiles,
   modifiedFilePaths,
+  openedFiles,
   saveCurrentFile,
   saveCurrentFileAs,
   saveModifiedFiles,
+  selectedFilePath,
   selectFile,
   selectNextFile,
   selectPreviousFile,
