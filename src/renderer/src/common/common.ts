@@ -503,9 +503,10 @@ export interface WindowWithOpenFilePicker {
   showOpenFilePicker?: (options?: { multiple?: boolean }) => Promise<FileSystemFileHandle[]>;
 }
 
-// Determine whether we can read from or write to the given file, asking the user for permission to do so, if needed.
-// Note #1: asking the user for permission requires a user activation (e.g., a click), so this should only be called in
-//          response to one.
+// Determine whether we can read from or write to the given file, asking the user for permission to do so, if needed and
+// requested.
+// Note #1: asking the user for permission requires a user activation (e.g., a click), so permission should only be
+//          requested in response to one.
 // Note #2: the Web browser may not support (asking for) permissions (they are only part of the File System Access API),
 //          in which case we assume that we have permission and let reading/writing the file fail if we don't.
 
@@ -518,7 +519,8 @@ interface FileSystemFileHandleWithPermission {
 
 export const hasFilePermission = async (
   fileHandle: FileSystemFileHandle,
-  mode: FilePermissionMode
+  mode: FilePermissionMode,
+  request: boolean = true
 ): Promise<boolean> => {
   const fileHandleWithPermission = fileHandle as unknown as FileSystemFileHandleWithPermission;
 
@@ -528,7 +530,7 @@ export const hasFilePermission = async (
 
   return (
     (await fileHandleWithPermission.queryPermission({ mode })) === 'granted' ||
-    (await fileHandleWithPermission.requestPermission({ mode })) === 'granted'
+    (request && (await fileHandleWithPermission.requestPermission({ mode })) === 'granted')
   );
 };
 

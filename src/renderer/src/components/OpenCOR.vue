@@ -965,7 +965,7 @@ const handleAction = (action: string): void => {
       (isAction(actionName, 'openFile') && filePaths.length === 1) ||
       (isAction(actionName, 'openFiles') && filePaths.length > 1)
     ) {
-      openFiles(filePaths);
+      void openFiles(filePaths);
     } else {
       addToast({
         severity: 'error',
@@ -1934,8 +1934,9 @@ const openFile = (fileFilePathOrFileContents: string | Uint8Array | File, dataUr
   void openProcessedFile(fileFilePathOrFileContents, processFile(fileFilePathOrFileContents, dataUrlFileName), false);
 };
 
-const openFiles = (filesFilePathsOrFileContents: (string | Uint8Array | File)[]): void => {
-  // Start processing all files in parallel but open their tabs in the original order.
+const openFiles = (filesFilePathsOrFileContents: (string | Uint8Array | File)[]): Promise<void> => {
+  // Start processing all files in parallel but open their tabs in the original order, and resolve once they have all
+  // been opened (or not).
   // Note: openProcessedFile() never rejects, so an issue with a file doesn't prevent the next files from being opened
   //       (and therefore from no longer being considered as being opened, see processFile()).
 
@@ -1946,7 +1947,7 @@ const openFiles = (filesFilePathsOrFileContents: (string | Uint8Array | File)[])
     };
   });
 
-  void processedFiles.reduce(async (previousFilesOpened, processedFile) => {
+  return processedFiles.reduce(async (previousFilesOpened, processedFile) => {
     await previousFilesOpened;
 
     await openProcessedFile(processedFile.fileFilePathOrFileContents, processedFile.fileInfoPromise, true);
@@ -1961,7 +1962,7 @@ const onChange = (event: Event): void => {
   const input = event.target as HTMLInputElement;
 
   if (input.files) {
-    openFiles(Array.from(input.files));
+    void openFiles(Array.from(input.files));
   }
 
   // Reset the input.
@@ -2137,7 +2138,7 @@ const onDrop = async (event: DragEvent): Promise<void> => {
     }
   }
 
-  openFiles(files);
+  void openFiles(files);
 };
 
 // Open.
@@ -2227,7 +2228,7 @@ const onOpenMenu = async (): Promise<void> => {
       }
     }
 
-    openFiles(files);
+    void openFiles(files);
 
     return;
   }
@@ -2537,7 +2538,8 @@ const onClearRecentFilesMenu = (): void => {
 };
 
 // Session of OpenCOR's Web app, i.e. the files that are open and the file that is selected (see webAppSession.ts).
-// Note #1: we only start keeping track of our session once we are initialised, since this is when files can be opened.
+// Note #1: we only start keeping track of our session once we are initialised, since this is when files can be opened,
+//          and once it has been restored (see restoreSession()).
 // Note #2: only a file that is a remote file (i.e. a URL) or a local file with a file handle can be part of our
 //          session, and if the selected file cannot be part of it, then the first file that can be part of it is
 //          selected instead, like in OpenCOR (see currentFilesToReopen() in MainWindow.ts).
@@ -2567,8 +2569,64 @@ const updateSession = (): void => {
   );
 };
 
+// Restore the given session, i.e. reopen its files and reselect its selected file.
+// Note #1: we can't ask the user for permission to read a local file since there is no user activation at startup (see
+//          common.hasFilePermission()). So, we only reopen a local file if we still have permission to read it (e.g.,
+//          if the user allowed it on every visit), otherwise we add it to our recent files, so that the user can reopen
+//          it (and grant us permission to read it) from there.
+// Note #2: a local file that cannot be read anymore (e.g., if it has been moved or deleted) is reported as an issue,
+//          like in OpenCOR.
+
+const restoreSession = async (session: webAppSession.WebAppSession): Promise<void> => {
+  const files: (string | File)[] = [];
+  const unreadableFiles: StoredRecentFile[] = [];
+
+  for (const sessionFile of session.files) {
+    if (typeof sessionFile.source === 'string') {
+      files.push(sessionFile.source);
+
+      continue;
+    }
+
+    try {
+      if (!(await common.hasFilePermission(sessionFile.source, 'read', false))) {
+        unreadableFiles.push({ filePath: sessionFile.filePath, source: sessionFile.source, closedAt: Date.now() });
+
+        continue;
+      }
+
+      const file = await sessionFile.source.getFile();
+
+      fileHandles.set(file, sessionFile.source);
+
+      files.push(file);
+    } catch (error: unknown) {
+      reportFileIssue(sessionFile.filePath, common.formatMessage(common.formatError(error)));
+    }
+  }
+
+  if (unreadableFiles.length) {
+    const unreadableFilePaths = unreadableFiles.map((unreadableFile) => unreadableFile.filePath);
+
+    updateStoredRecentFiles((recentFiles) =>
+      [
+        ...unreadableFiles,
+        ...recentFiles.filter((recentFile) => !unreadableFilePaths.includes(recentFile.filePath))
+      ].slice(0, MAX_RECENT_FILES)
+    );
+  }
+
+  await openFiles(files);
+
+  await contentsRef.value?.selectFile(session.selectedFilePath);
+};
+
 const startSession = async (): Promise<void> => {
-  await webAppSession.start();
+  const session = await webAppSession.start();
+
+  if (session) {
+    await restoreSession(session);
+  }
 
   sessionStarted = true;
 
