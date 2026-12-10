@@ -15,7 +15,8 @@
       "accept": {
         "application/cellml+xml": [".cellml"],
         "application/sedml+xml": [".sedml"],
-        "application/omex+zip": [".omex"]
+        "application/omex+zip": [".omex"],
+        "application/celldl+xml": [".celldl"]
       }
     }
   ],
