@@ -424,6 +424,8 @@ vue.onMounted(() => {
     const menuBarElement = menuBarRef.value.$el;
 
     // Close the menu when clicking on the menubar but outside of the main menu items.
+    // Note: we listen to the document, but event.target is the element that was actually clicked within our shadow root
+    //       (see src/common/shadowCompat.ts).
 
     const onClick = (event: MouseEvent) => {
       const target = event.target as Node;
@@ -431,7 +433,7 @@ vue.onMounted(() => {
       if (
         menuBarElement.contains(target) &&
         !menuBarElement.querySelector('.p-menubar-root-list')?.contains(target) &&
-        !Array.from(document.querySelectorAll('.p-menubar-submenu')).some((submenu) => submenu.contains(target))
+        !Array.from(menuBarElement.querySelectorAll('.p-menubar-submenu')).some((submenu) => submenu.contains(target))
       ) {
         menuBarRef.value?.hide();
       }
@@ -748,15 +750,17 @@ useOpenCORKeyStroke((event: KeyboardEvent) => {
  * Note #2: this only applies when OpenCOR's Web app runs as an installed app on iOS, i.e. not in a browser tab, not in
  *          OpenCOR, and not as an installed app on another platform (see the "opencor-ios-installed-app" class in
  *          src/common/iosInstalledApp.ts).
+ * Note #3: that class is set on the document, which our styles cannot see from within our shadow root, so
+ *          OpenCORCore.vue also sets it on the root element of our shadow root.
  */
 
-:root.opencor-ios-installed-app .p-menubar {
+.opencor-ios-installed-app .p-menubar {
   --opencor-ios-top-band: calc(env(safe-area-inset-top) + 32px);
 
   padding-top: calc(var(--opencor-ios-top-band) + 0.125rem);
 }
 
-:root.opencor-ios-installed-app .update-link {
+.opencor-ios-installed-app .update-link {
   top: calc(50% + var(--opencor-ios-top-band) / 2);
 }
 

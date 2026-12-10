@@ -18,7 +18,8 @@
 <script setup lang="ts">
 import * as vue from 'vue';
 
-import './message-dialog.css';
+// Note: our message dialog styles (see message-dialog.css) are included in our global styles, which live in our shadow
+//       root (see src/assets/app.css).
 
 // A message or question dialog (see OkMessageDialog.vue, YesNoQuestionDialog.vue, and YesNoCancelQuestionDialog.vue),
 // i.e. a severity icon next to some text, which is given either as some HTML, using our text property, or as some

@@ -299,8 +299,6 @@ import { toastIssueDetail, useOpenCORToast } from '../OpenCORToast';
 import GraphPanelWidget from '../widgets/GraphPanelWidget.vue';
 import InputWidget from '../widgets/InputWidget.vue';
 
-import './simulation-experiment-view.css';
-
 interface SimulationRun {
   id: string;
   inputParameters: Record<string, number>;

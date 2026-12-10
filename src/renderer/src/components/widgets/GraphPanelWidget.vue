@@ -241,3 +241,12 @@ const onImageExport = (event: PlotImageExportEvent): void => {
   }
 };
 </script>
+
+<style scoped>
+/* Always use our own font, even if we are asked to use the font of a host application (see OpenCORCore.vue), so that the
+   layout of our graphs does not depend on the font of a host application. */
+
+.graph-panel {
+  font-family: var(--opencor-font-family);
+}
+</style>

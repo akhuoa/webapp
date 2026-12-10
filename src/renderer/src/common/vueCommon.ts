@@ -111,9 +111,23 @@ export const useSplitterGrips = (elementRef: vue.Ref<HTMLElement | null>): void 
 
 export const activeInstanceUid = vueusecore.createGlobalState(() => vue.ref<string | null>(null));
 
-// A composable to know whether OpenCOR uses light mode, dark mode, or system mode.
+// A composable to know whether an instance of OpenCOR uses light mode, dark mode, or system mode.
+// Note: each instance of OpenCOR has its own theme (see provideTheme()), which it applies to its own shadow root (see
+//       OpenCORCore.vue), so that different instances can use different themes (e.g., if a host application gives them
+//       different themes) and so that our theme doesn't affect a host application.
 
-export const useTheme = vueusecore.createGlobalState(() => {
+export interface Theme {
+  theme: () => OpenCORTheme;
+  setTheme: (newTheme: OpenCORTheme | undefined) => void;
+  applyTheme: (newTheme: OpenCORTheme) => void;
+  useLightMode: () => boolean;
+  useDarkMode: () => boolean;
+  useThemeChanging: () => boolean;
+}
+
+const ThemeKey: vue.InjectionKey<Theme> = Symbol('Theme');
+
+export const provideTheme = (): Theme => {
   const prefersColorScheme = window.matchMedia('(prefers-color-scheme: light)');
   const isLightMode = vue.ref(prefersColorScheme.matches);
   const isDarkMode = vue.ref(!prefersColorScheme.matches);
@@ -124,37 +138,42 @@ export const useTheme = vueusecore.createGlobalState(() => {
     isDarkMode.value = !prefersColorScheme.matches;
   };
 
-  // Update our document classes, so that our theme gets applied.
+  // Let our instance know that our theme is being changed.
   // Note: our theme is changed instantaneously, i.e. without any of our elements transitioning their colours (e.g., a
   //       PrimeVue form field, which transitions its background and border colours), which would otherwise be
   //       distracting. So, we disable all transitions while our theme is being changed (see .opencor-theme-changing in
-  //       app.css) and re-enable them two frames later, i.e. once our elements have been restyled, including those that
-  //       only get updated after Vue's next tick (e.g., an element with a class that depends on useDarkMode()).
+  //       app.css, a class that our instance sets on the root element of its shadow root, see OpenCORCore.vue) and
+  //       re-enable them two frames later, i.e. once our elements have been restyled, including those that only get
+  //       updated after Vue's next tick (e.g., an element with a class that depends on useDarkMode()).
 
+  const isThemeChanging = vue.ref(false);
   let themeChangingAnimationFrame = 0;
 
-  const updateDocumentClasses = () => {
-    const documentElement = document.documentElement;
-
+  const themeChanging = () => {
     cancelAnimationFrame(themeChangingAnimationFrame);
 
-    documentElement.classList.add('opencor-theme-changing');
-
-    documentElement.classList.toggle('opencor-light-mode', isLightMode.value);
-    documentElement.classList.toggle('opencor-dark-mode', isDarkMode.value);
+    isThemeChanging.value = true;
 
     themeChangingAnimationFrame = requestAnimationFrame(() => {
       themeChangingAnimationFrame = requestAnimationFrame(() => {
-        documentElement.classList.remove('opencor-theme-changing');
+        isThemeChanging.value = false;
       });
     });
   };
 
-  prefersColorScheme.addEventListener('change', (event) => {
+  const onPrefersColorSchemeChange = (event: MediaQueryListEvent) => {
     if (_theme.value === 'system') {
       updateLightAndDarkModes(event);
-      updateDocumentClasses();
+      themeChanging();
     }
+  };
+
+  prefersColorScheme.addEventListener('change', onPrefersColorSchemeChange);
+
+  vue.onScopeDispose(() => {
+    prefersColorScheme.removeEventListener('change', onPrefersColorSchemeChange);
+
+    cancelAnimationFrame(themeChangingAnimationFrame);
   });
 
   const theme = (): OpenCORTheme => {
@@ -177,7 +196,7 @@ export const useTheme = vueusecore.createGlobalState(() => {
       updateLightAndDarkModes(prefersColorScheme);
     }
 
-    updateDocumentClasses();
+    themeChanging();
   };
 
   const applyTheme = (newTheme: OpenCORTheme) => {
@@ -197,14 +216,33 @@ export const useTheme = vueusecore.createGlobalState(() => {
     return isDarkMode.value;
   };
 
-  return {
+  const useThemeChanging = (): boolean => {
+    return isThemeChanging.value;
+  };
+
+  const res: Theme = {
     theme,
     setTheme,
     applyTheme,
     useLightMode,
-    useDarkMode
+    useDarkMode,
+    useThemeChanging
   };
-});
+
+  vue.provide(ThemeKey, res);
+
+  return res;
+};
+
+export const useTheme = (): Theme => {
+  const res = vue.inject(ThemeKey, undefined);
+
+  if (!res) {
+    throw new Error('useTheme() must be called within a component that has provideTheme() in its ancestor tree.');
+  }
+
+  return res;
+};
 
 // A composable to track the height of an element as a CSS variable.
 
@@ -319,7 +357,9 @@ const overlayContainer = (opencor: Element, containerClass: string): OverlayCont
 //
 // Keeping the container inside `.opencor` also ensures that overlays are visible when the host app uses full-screen
 // mode (the Fullscreen API only renders the full-screen element and its CSS descendants), and that they inherit
-// `.opencor`'s CSS properties through the DOM tree.
+// `.opencor`'s CSS properties through the DOM tree. It also ensures that overlays are within our shadow root, which is
+// where our styles apply (see src/element.ts). So, an overlay must never be appended to the host document's body (e.g.,
+// using `appendTo="body"`, which is PrimeVue's default).
 
 export const useAppendTarget = (ancestorRef: vue.Ref<HTMLElement | null>) => {
   const appendTarget = vue.shallowRef<HTMLElement | undefined>(undefined);

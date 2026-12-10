@@ -27,7 +27,7 @@
     </Toolbar>
     <div class="grow min-h-0 relative">
       <IssuesView v-if="issues.length" class="m-4" style="height: calc(100% - 2rem);" :issues="issues" />
-      <div v-show="!issues.length" class="celldl-editor-container h-full"
+      <div v-show="!issues.length" class="celldl-editor-container h-full" :class="{ 'celldl-dark-mode': useDarkMode() }"
         @pointerup.capture="onEditorInput"
         @change.capture="onEditorInput"
         @keydown.capture="onEditorKeyDown"
@@ -79,7 +79,8 @@ import * as locApi from '../../libopencor/locApi';
 import { useOpenCORMessage } from '../OpenCORMessage';
 import { toastIssueDetail, useOpenCORToast } from '../OpenCORToast';
 
-import './toolbar-based-view.css';
+// Note: our toolbar-based view styles (see toolbar-based-view.css) are included in our global styles, which live in our
+//       shadow root (see src/assets/app.css).
 
 const EXPORT_KIND_DOWNLOAD = 'download';
 const EXPORT_KIND_SIMULATE = 'simulate';
@@ -121,7 +122,12 @@ const fileData = new TextDecoder().decode(props.file.contents());
 
 const runtimeLoaded = vue.ref<boolean>(false);
 const CellDLEditor = vue.defineAsyncComponent(async () => (await loadCellDLRuntime()).CellDLEditor);
-const { theme } = vueCommon.useTheme();
+
+// Note: CellDL Editor applies its dark mode by setting its `celldl-dark-mode` class on the root element of the host
+//       document, which its styles cannot see from within our shadow root. So, we also set that class on the container
+//       of our CellDL Editor.
+
+const { theme, useDarkMode } = vueCommon.useTheme();
 
 // Drive our CellDL Editor (see common/celldlEditor.ts).
 // Note #1: CellDL Editor opens a diagram asynchronously, so it may report an error after we have considered our diagram
