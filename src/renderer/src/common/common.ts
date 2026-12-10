@@ -1,5 +1,6 @@
 import type { OpenCORSimulationDataValue, OpenCORSimulationData, OpenCORTheme } from '../../index';
 
+import { INSTALLED_WEB_APP_NAME } from './constants';
 import * as dependencies from './dependencies';
 import { electronApi } from './electronApi';
 
@@ -118,14 +119,40 @@ export const shortcutLetter = (event: KeyboardEvent): string | null => {
   return /^Key([A-Z])$/.exec(event.code)?.[1] ?? null;
 };
 
+// A method to determine whether OpenCOR's Web app runs as an installed app, i.e. in its own window rather than in a
+// browser tab.
+// Note: the display mode of an installed app is normally that of our manifest (i.e. standalone, see
+//       public/manifest.webmanifest), but the user or the browser may change it (e.g., to fullscreen), and iOS only
+//       tells us that we are installed through navigator.standalone (see src/common/iosInstalledApp.ts).
+
+const INSTALLED_WEB_APP_DISPLAY_MODES = ['standalone', 'minimal-ui', 'fullscreen', 'window-controls-overlay'];
+
+export const isInstalledWebApp = (): boolean => {
+  return (
+    !electronApi &&
+    ((navigator as Navigator & { standalone?: boolean }).standalone === true ||
+      INSTALLED_WEB_APP_DISPLAY_MODES.some(
+        (displayMode: string) => window.matchMedia(`(display-mode: ${displayMode})`).matches
+      ))
+  );
+};
+
 // Some methods to let OpenCOR own the title of its document (e.g., to show the name of the selected file in it, see
 // ContentsComponent.vue), which is only the case when OpenCOR is not used as a library (see main.ts) since the title of
 // a page that embeds OpenCOR is not ours to change.
+// Note: when OpenCOR's Web app runs as an installed app, its window title is that of its document, so we then use the
+//       name under which it is installed (see INSTALLED_WEB_APP_NAME), so that its window can be told apart from that
+//       of OpenCOR. This must be done before ContentsComponent.vue gets mounted since it then keeps our title as its
+//       original title.
 
 let _documentTitleOwned = false;
 
 export const ownDocumentTitle = (): void => {
   _documentTitleOwned = true;
+
+  if (isInstalledWebApp()) {
+    document.title = INSTALLED_WEB_APP_NAME;
+  }
 };
 
 export const isDocumentTitleOwned = (): boolean => {
