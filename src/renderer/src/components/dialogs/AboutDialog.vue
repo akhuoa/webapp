@@ -117,7 +117,7 @@ const systemDetails = vue.computed<common.SystemDetails | undefined>(() => {
 
 const softwareDetails = vue.computed<Detail[]>(() => {
   return [
-    { label: 'Platform', value: electronApi ? electronApi.operatingSystem() : common.osName() },
+    { label: 'Platform', value: electronApi ? electronApi.operatingSystem() : webAppPlatform.value },
     systemDetails.value
       ? {
           label: 'Electron',
@@ -165,11 +165,49 @@ const cpuDescription = (): string => {
 interface UserAgentData {
   brands: { brand: string; version: string }[];
   platform: string;
+  getHighEntropyValues: (hints: string[]) => Promise<{ architecture?: string; platformVersion?: string }>;
 }
 
 const userAgentData = (): UserAgentData | undefined => {
   return (navigator as Navigator & { userAgentData?: UserAgentData }).userAgentData;
 };
+
+// A description of the platform on which our Web app is running (e.g., "macOS 15.5.0 (ARM)"), in the same format as in
+// OpenCOR (see retrieveOperatingSystem() in src/preload/index.ts).
+// Note #1: the version of the platform and the CPU architecture can only be retrieved through the high-entropy values
+//          of the browser's User-Agent Client Hints, i.e. only in Chromium-based browsers, and asynchronously. So, we
+//          start with the name of the platform and update it once we have those values (we are mounted when OpenCOR
+//          starts, so they should be available by the time we are first shown).
+// Note #2: on Windows, the major version of the platform is 1 to 10 for Windows 10 and 13 or above for Windows 11 (see
+//          https://learn.microsoft.com/microsoft-edge/web-platform/how-to-detect-win11), while it is 0 for older
+//          versions of Windows. The version of the platform is only shown on macOS and Android since it is either
+//          irrelevant (e.g., the kernel version on Linux, if any) or not available elsewhere.
+
+const webAppPlatform = vue.ref<string>(common.osName());
+
+if (!electronApi) {
+  void userAgentData()
+    ?.getHighEntropyValues(['architecture', 'platformVersion'])
+    .then((values) => {
+      const osName = common.osName();
+      const platformVersion = values.platformVersion ?? '';
+      const majorPlatformVersion = Number(platformVersion.split('.')[0]) || 0;
+      let platform = osName;
+
+      if (osName === 'Windows') {
+        platform = majorPlatformVersion >= 13 ? 'Windows 11' : majorPlatformVersion >= 1 ? 'Windows 10' : 'Windows';
+      } else if ((osName === 'macOS' || osName === 'Android') && platformVersion) {
+        platform = `${osName} ${platformVersion}`;
+      }
+
+      const architecture = values.architecture === 'x86' ? 'Intel' : values.architecture === 'arm' ? 'ARM' : '';
+
+      webAppPlatform.value = architecture ? `${platform} (${architecture})` : platform;
+    })
+    .catch(() => {
+      // We couldn't retrieve the high-entropy values, so we keep the name of the platform.
+    });
+}
 
 // The lowest and highest values that navigator.deviceMemory can report, which depend on the version of Chromium and on
 // the platform.
