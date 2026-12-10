@@ -503,6 +503,35 @@ export interface WindowWithOpenFilePicker {
   showOpenFilePicker?: (options?: { multiple?: boolean }) => Promise<FileSystemFileHandle[]>;
 }
 
+// Determine whether we can read from or write to the given file, asking the user for permission to do so, if needed.
+// Note #1: asking the user for permission requires a user activation (e.g., a click), so this should only be called in
+//          response to one.
+// Note #2: the Web browser may not support (asking for) permissions (they are only part of the File System Access API),
+//          in which case we assume that we have permission and let reading/writing the file fail if we don't.
+
+export type FilePermissionMode = 'read' | 'readwrite';
+
+interface FileSystemFileHandleWithPermission {
+  queryPermission?: (descriptor: { mode: FilePermissionMode }) => Promise<PermissionState>;
+  requestPermission?: (descriptor: { mode: FilePermissionMode }) => Promise<PermissionState>;
+}
+
+export const hasFilePermission = async (
+  fileHandle: FileSystemFileHandle,
+  mode: FilePermissionMode
+): Promise<boolean> => {
+  const fileHandleWithPermission = fileHandle as unknown as FileSystemFileHandleWithPermission;
+
+  if (!fileHandleWithPermission.queryPermission || !fileHandleWithPermission.requestPermission) {
+    return true;
+  }
+
+  return (
+    (await fileHandleWithPermission.queryPermission({ mode })) === 'granted' ||
+    (await fileHandleWithPermission.requestPermission({ mode })) === 'granted'
+  );
+};
+
 // A method to trigger a browser download for a file.
 
 const DOWNLOAD_OBJECT_URL_LIFETIME = 60000; // 60 seconds.

@@ -998,11 +998,6 @@ const onQuestionVisibilityUpdated = (visible: boolean): void => {
 //          only in Chromium-based Web browsers). Any other file (e.g., a remote file or a file opened using a data URL)
 //          gets saved using File|Save As instead.
 
-interface FileSystemFileHandleWithPermission {
-  queryPermission?: (descriptor: { mode: 'readwrite' }) => Promise<PermissionState>;
-  requestPermission?: (descriptor: { mode: 'readwrite' }) => Promise<PermissionState>;
-}
-
 const fileEditor = (fileTab: FileTab): FileEditor | undefined => {
   return viewRegistry.fileEditor(fileTab.file);
 };
@@ -1100,22 +1095,11 @@ const isSameFile = async (fileTab: FileTab, fileHandle: FileSystemFileHandle | u
 };
 
 // Determine whether we can write to the given file, asking the user for permission to do so, if needed.
-// Note #1: we may only be able to read a file (e.g., if it was dropped onto OpenCOR's Web app, see OpenCOR.vue), in
-//          which case the Web browser asks the user whether we can modify it (or, rather, save changes to it).
-// Note #2: the Web browser may not support (asking for) permissions (they are only part of the File System Access API),
-//          in which case we assume that we can write to the file and let writeFile() fail if we cannot.
+// Note: we may only be able to read a file (e.g., if it was dropped onto OpenCOR's Web app, see OpenCOR.vue), in which
+//       case the Web browser asks the user whether we can modify it (or, rather, save changes to it).
 
-const canWriteFile = async (fileHandle: FileSystemFileHandle): Promise<boolean> => {
-  const fileHandleWithPermission = fileHandle as unknown as FileSystemFileHandleWithPermission;
-
-  if (!fileHandleWithPermission.queryPermission || !fileHandleWithPermission.requestPermission) {
-    return true;
-  }
-
-  return (
-    (await fileHandleWithPermission.queryPermission({ mode: 'readwrite' })) === 'granted' ||
-    (await fileHandleWithPermission.requestPermission({ mode: 'readwrite' })) === 'granted'
-  );
+const canWriteFile = (fileHandle: FileSystemFileHandle): Promise<boolean> => {
+  return common.hasFilePermission(fileHandle, 'readwrite');
 };
 
 const writeFile = async (

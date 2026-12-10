@@ -173,6 +173,7 @@ import { settings } from '../common/settings';
 import * as version from '../common/version';
 import { useViewRegistry, ViewCategory } from '../common/viewRegistry';
 import * as vueCommon from '../common/vueCommon';
+import * as webAppStorage from '../common/webAppStorage';
 import ContentsComponent from '../components/ContentsComponent.vue';
 import { provideOpenCORContext } from '../components/OpenCORContext';
 import { provideOpenCORMessage } from '../components/OpenCORMessage';
@@ -2373,10 +2374,87 @@ const addRecentFile = (filePath: string, fileHandle?: FileSystemFileHandle): voi
   ].slice(0, MAX_RECENT_FILES);
 };
 
+// Keep track of our recent files between sessions of OpenCOR's Web app.
+// Note #1: only a recent file that is a remote file (i.e. a URL) or a local file with a file handle can be stored, so a
+//          recent file that only exists in memory is still only kept for the current session (see RecentFile above).
+// Note #2: our recent files are loaded asynchronously, so we only start storing them once they have been loaded, so
+//          that we don't overwrite them in the meantime. Files that got closed in the meantime are listed before them.
+
+const RECENT_FILES_STORAGE_KEY = 'recentFiles';
+
+interface StoredRecentFile {
+  filePath: string;
+  source: string | FileSystemFileHandle;
+}
+
+const isStoredRecentFile = (value: unknown): value is StoredRecentFile => {
+  if (!common.isObject(value)) {
+    return false;
+  }
+
+  const recentFile = value as Partial<StoredRecentFile>;
+
+  return (
+    typeof recentFile.filePath === 'string' &&
+    (typeof recentFile.source === 'string' ||
+      (typeof FileSystemFileHandle !== 'undefined' && recentFile.source instanceof FileSystemFileHandle))
+  );
+};
+
+const isStorableRecentFile = (recentFile: RecentFile): recentFile is StoredRecentFile => {
+  return (
+    typeof recentFile.source === 'string' ||
+    (typeof FileSystemFileHandle !== 'undefined' && recentFile.source instanceof FileSystemFileHandle)
+  );
+};
+
+let recentFilesLoaded = false;
+
+if (!electronApi && isFullWebApp.value) {
+  void webAppStorage.load<unknown>(RECENT_FILES_STORAGE_KEY).then((storedRecentFiles: unknown) => {
+    if (Array.isArray(storedRecentFiles)) {
+      const currentRecentFilePaths = recentFilePaths.value;
+
+      recentFiles.value = [
+        ...recentFiles.value,
+        ...storedRecentFiles.filter(isStoredRecentFile).filter((storedRecentFile) => {
+          return (
+            !currentRecentFilePaths.includes(storedRecentFile.filePath) &&
+            !contentsRef.value?.hasFile(storedRecentFile.filePath)
+          );
+        })
+      ].slice(0, MAX_RECENT_FILES);
+    }
+
+    recentFilesLoaded = true;
+
+    void webAppStorage.save(RECENT_FILES_STORAGE_KEY, recentFiles.value.filter(isStorableRecentFile));
+  });
+}
+
+vue.watch(recentFiles, (newRecentFiles: RecentFile[]) => {
+  if (recentFilesLoaded) {
+    void webAppStorage.save(RECENT_FILES_STORAGE_KEY, newRecentFiles.filter(isStorableRecentFile));
+  }
+});
+
 const onReopenMenu = async (filePath: string): Promise<void> => {
   const recentFile = recentFiles.value.find((recentFile) => recentFile.filePath === filePath);
 
   if (!recentFile) {
+    return;
+  }
+
+  // Make sure that we can read a local file that has a file handle.
+  // Note: this is needed for a file handle that was stored in a previous session (see RECENT_FILES_STORAGE_KEY), in
+  //       which case the Web browser asks the user whether we can read the file. If the user refuses, then we keep the
+  //       file in our recent files, so that the user can try again later.
+
+  if (
+    typeof FileSystemFileHandle !== 'undefined' &&
+    recentFile.source instanceof FileSystemFileHandle &&
+    !(await common.hasFilePermission(recentFile.source, 'read'))
+  ) {
     return;
   }
 
