@@ -146,34 +146,66 @@ export const folderFilePath = async (fileHandle: FileSystemFileHandle): Promise<
   return res;
 };
 
-// Retrieve the handle of the file at the given path in our folders (see folderFilePath()), or return null if there is
+// Split the given path into its components, whatever its directory separators (e.g., "/path/to/models/model.cellml"
+// or "C:\path\to\models\model.cellml"), ignoring empty components (e.g., those of "//").
+
+export const pathComponents = (path: string): string[] => {
+  return path.split(/[\\/]/).filter((component: string) => component !== '');
+};
+
+// Determine where the file at the given path might be in our folders, i.e. in which folder and at which path within it.
+// The given path can either be a path in our folders (e.g., "/models/sub/model.cellml", see folderFilePath()) or an
+// actual path (e.g., "/path/to/models/sub/model.cellml"), since people may type or paste the latter.
+// Note #1: a Web browser doesn't tell us the actual path of a folder, so we look for the components of the given path
+//          that match either the root or the name of one of our folders (e.g., "models"), and consider the components
+//          that follow it as the path of the file within that folder (e.g., "sub/model.cellml").
+// Note #2: there may be several candidates (e.g., if access was granted to both a folder and one of its subfolders), in
+//          which case they are returned from the outermost one to the innermost one, i.e. in the order in which they
+//          should be tried.
+
+interface FileCandidate {
+  folder: WebAppFolder;
+  components: string[];
+}
+
+const fileCandidates = (path: string, foldersToSearch: WebAppFolder[]): FileCandidate[] => {
+  const components = pathComponents(path);
+  const res: FileCandidate[] = [];
+
+  for (let i = 0; i < components.length - 1; ++i) {
+    for (const folder of foldersToSearch) {
+      if (components[i] === folder.root || components[i] === folder.handle.name) {
+        res.push({ folder, components: components.slice(i + 1) });
+      }
+    }
+  }
+
+  return res;
+};
+
+// Retrieve the handle of the file at the given path in our folders (see fileCandidates()), or return null if there is
 // no such file or if it cannot be accessed.
 // Note: we can only access a file if we have permission to read its folder, which we ask the user for, if requested,
 //       but that requires a user activation (e.g., a click, see webAppFolders.ts), so it should only be requested in
 //       response to one.
 
-export const fileHandle = async (
-  path: string,
-  requestPermission: boolean = false
+const candidateFileHandle = async (
+  candidate: FileCandidate,
+  requestPermission: boolean
 ): Promise<FileSystemFileHandle | null> => {
-  if (!path.startsWith('/')) {
-    return null;
-  }
-
-  const [root, ...components] = path.slice(1).split('/');
+  const components = [...candidate.components];
   const fileName = components.pop();
-  const folder = (await folders()).find((folder: WebAppFolder) => folder.root === root);
 
-  if (!folder || !fileName) {
+  if (!fileName) {
     return null;
   }
 
   try {
-    if (!(await hasFilePermission(folder.handle, 'read', requestPermission))) {
+    if (!(await hasFilePermission(candidate.folder.handle, 'read', requestPermission))) {
       return null;
     }
 
-    let directoryHandle = folder.handle;
+    let directoryHandle = candidate.folder.handle;
 
     for (const component of components) {
       directoryHandle = await directoryHandle.getDirectoryHandle(component);
@@ -182,11 +214,29 @@ export const fileHandle = async (
     return await directoryHandle.getFileHandle(fileName);
   } catch (error: unknown) {
     if (!(error instanceof DOMException && error.name === 'NotFoundError')) {
-      console.warn(`OpenCOR: failed to access '${path}':`, formatError(error));
+      console.warn(
+        `OpenCOR: failed to access '${components.join('/')}/${fileName}' in '${candidate.folder.root}':`,
+        formatError(error)
+      );
     }
 
     return null;
   }
+};
+
+export const fileHandle = async (
+  path: string,
+  requestPermission: boolean = false
+): Promise<FileSystemFileHandle | null> => {
+  for (const candidate of fileCandidates(path, await folders())) {
+    const res = await candidateFileHandle(candidate, requestPermission);
+
+    if (res) {
+      return res;
+    }
+  }
+
+  return null;
 };
 
 // Retrieve the contents of the file at the given path in our folders, or return null if there is no such file or if it

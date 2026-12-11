@@ -202,7 +202,7 @@ The following actions are supported (their name is case insensitive):
 where `<file>` is either:
 
 - a URL (e.g., `https://raw.githubusercontent.com/opencor/webapp/refs/heads/main/tests/models/lorenz.cellml`);
-- an absolute file path (with OpenCOR's Web app, only the path of a file in a folder to which access has been granted using `Grant Folder Access...` in the `File` menu, e.g., `/models/model.cellml`); or
+- an absolute file path (with OpenCOR's Web app, only that of a file in a folder to which access has been granted using `Grant Folder Access...` in the `File` menu, e.g., `/path/to/models/model.cellml` if access has been granted to the `models` folder); or
 - a data URL of a zipped CellML file (i.e. `data:application/x.vnd.zip-cellml+zip;base64,...`) or of a COMBINE archive (i.e. `data:application/zip;base64,...`).
 
 Notes:

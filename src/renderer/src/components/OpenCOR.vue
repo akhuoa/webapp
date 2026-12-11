@@ -109,7 +109,7 @@
         @ok="updateNotAvailableVisible = false"
       />
       <OpenLocationDialog v-model:visible="openLocationVisible"
-        :folderRoots="folderRoots"
+        :folderNames="folderNames"
         @openLocation="onOpenLocation"
         @close="openLocationVisible = false"
       />
@@ -2377,21 +2377,24 @@ const onOpenLocationMenu = (): void => {
 };
 
 // Grant folder access (for OpenCOR's Web app), so that the files in a folder can be read (see webAppFolders.ts).
-// Note: we keep track of the roots of our folders, so that our open location dialog can tell whether a path is that of
-//       a file in one of them (see OpenLocationDialog.vue).
+// Note: we keep track of the roots and names of our folders, so that our open location dialog can tell whether a path
+//       may be that of a file in one of them (see OpenLocationDialog.vue).
 
-const folderRoots = vue.ref<string[]>([]);
+const folderNames = vue.ref<string[]>([]);
 
-const loadFolderRoots = async (): Promise<void> => {
-  folderRoots.value = (await webAppFolders.folders()).map((folder: webAppFolders.WebAppFolder) => folder.root);
+const loadFolderNames = async (): Promise<void> => {
+  folderNames.value = (await webAppFolders.folders()).flatMap((folder: webAppFolders.WebAppFolder) => [
+    folder.root,
+    folder.handle.name
+  ]);
 };
 
 if (!electronApi && isFullWebApp.value) {
-  void loadFolderRoots();
+  void loadFolderNames();
 
   trackCleanup(
     webAppFolders.onChange(() => {
-      void loadFolderRoots();
+      void loadFolderNames();
     })
   );
 }
