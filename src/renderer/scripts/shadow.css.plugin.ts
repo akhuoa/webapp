@@ -33,6 +33,15 @@ export const toShadowCssAst = (css: string): string => {
     decl.value = toShadowValue(decl.value);
   });
 
+  // Note: the conditions of a container query are also converted (e.g., `@container (width < 26rem)`) since a `rem` in
+  //       them is also relative to the font size of the host document's root element, while the sizes of what is in
+  //       the container no longer are. The conditions of a media query are left alone since a `rem` in them is
+  //       relative to the browser's default font size, whatever the font size of the host document's root element.
+
+  root.walkAtRules('container', (atRule) => {
+    atRule.params = toShadowValue(atRule.params);
+  });
+
   return root.toString();
 };
 
