@@ -215,6 +215,24 @@ export class File {
     this._referencedWasmFiles = [];
   }
 
+  // Return the references of the file (e.g., the imports of a CellML file or the model sources of a SED-ML file) that
+  // libOpenCOR could not resolve, i.e. the paths of the files that it could not retrieve (see resolveReferences()).
+  // Note: this only applies to the WASM version of libOpenCOR, whose unresolved references are a WASM vector, which we
+  //       must delete once we are done with it.
+
+  unresolvedReferences(): string[] {
+    if (cppVersion() || !this._hasWasmFile) {
+      return [];
+    }
+
+    const wasmUnresolvedReferences = this._wasmFile.unresolvedReferences;
+    const res = [...wasmUnresolvedReferences];
+
+    wasmUnresolvedReferences.delete();
+
+    return res;
+  }
+
   // Resolve the references of the file (e.g., the imports of a CellML file or the model sources of a SED-ML file) that
   // libOpenCOR could not, using the given method to retrieve the contents of a referenced file, if possible.
   // Note #1: this is only needed with the WASM version of libOpenCOR, which has neither a file system nor network
@@ -225,8 +243,7 @@ export class File {
   //          haven't tried to retrieve.
   // Note #2: libOpenCOR's file manager only keeps a weak reference to a file, so we keep the files that we create
   //          until we get released.
-  // Note #3: our unresolved references are a WASM vector, which we must delete once we are done with it.
-  // Note #4: a reference that cannot be retrieved remains unresolved, in which case libOpenCOR reports it as an issue
+  // Note #3: a reference that cannot be retrieved remains unresolved, in which case libOpenCOR reports it as an issue
   //          of the file, as it would have done anyway.
 
   async resolveReferences(retrieveContents: (path: string) => Promise<Uint8Array | null>): Promise<void> {
@@ -237,10 +254,7 @@ export class File {
     const triedPaths = new Set<string>();
 
     for (;;) {
-      const wasmUnresolvedReferences = this._wasmFile.unresolvedReferences;
-      const paths = [...wasmUnresolvedReferences].filter((path: string) => !triedPaths.has(path));
-
-      wasmUnresolvedReferences.delete();
+      const paths = this.unresolvedReferences().filter((path: string) => !triedPaths.has(path));
 
       if (!paths.length) {
         return;

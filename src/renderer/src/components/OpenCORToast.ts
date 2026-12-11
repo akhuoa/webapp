@@ -1,7 +1,21 @@
 import type { ToastMessageOptions } from 'primevue/toast';
 import * as vue from 'vue';
 
-type OpenCORAddToast = (options: ToastMessageOptions) => void;
+// The options of a toast, i.e. PrimeVue's ones and, optionally, an action that people can take from the toast (e.g., to
+// grant access to a folder, see ToastMessageWidget.vue).
+// Note: PrimeVue passes the options of a toast, as is, to the container slot of its Toast component (see OpenCOR.vue),
+//       so our action gets passed to our toast message widget.
+
+export interface OpenCORToastAction {
+  label: string;
+  callback: () => void;
+}
+
+export type OpenCORToastMessageOptions = ToastMessageOptions & {
+  action?: OpenCORToastAction;
+};
+
+type OpenCORAddToast = (options: OpenCORToastMessageOptions) => void;
 
 const OpenCORToastKey = Symbol('OpenCORToast');
 

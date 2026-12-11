@@ -182,7 +182,7 @@ import * as webAppStorage from '../common/webAppStorage';
 import ContentsComponent from '../components/ContentsComponent.vue';
 import { provideOpenCORContext } from '../components/OpenCORContext';
 import { provideOpenCORMessage } from '../components/OpenCORMessage';
-import { provideOpenCORToast, toastIssueDetail } from '../components/OpenCORToast';
+import { type OpenCORToastMessageOptions, provideOpenCORToast, toastIssueDetail } from '../components/OpenCORToast';
 import * as locApi from '../libopencor/locApi';
 
 import { provideDialogState } from './dialogs/BaseDialog.vue';
@@ -700,7 +700,7 @@ provideOpenCORContext({
 const toast = useToast();
 const toastId = vue.ref(`opencorToast${crtInstanceUid}`);
 
-const addToast = (options: Parameters<typeof toast.add>[0]) => {
+const addToast = (options: OpenCORToastMessageOptions) => {
   activateInstance();
 
   toast.add({ ...options, group: toastId.value, life: undefined });
@@ -1924,12 +1924,14 @@ const openProcessedFile = async (
     }
 
     if (fileInfo.file) {
-      await openFileInContents(
-        fileInfo.file,
-        fileInfo.canonicalFilePath,
-        wait,
-        fileFilePathOrFileContents instanceof File ? fileHandles.get(fileFilePathOrFileContents) : undefined
-      );
+      const fileHandle =
+        fileFilePathOrFileContents instanceof File ? fileHandles.get(fileFilePathOrFileContents) : undefined;
+
+      await openFileInContents(fileInfo.file, fileInfo.canonicalFilePath, wait, fileHandle);
+
+      if (fileHandle && contentsRef.value?.hasFile(fileInfo.filePath)) {
+        void offerFolderAccess(fileInfo.file, fileInfo.filePath, fileHandle);
+      }
 
       const source =
         fileInfo.dataUrlContents ??
@@ -2173,6 +2175,68 @@ const folderFile = async (filePath: string, requestPermission: boolean): Promise
 
     return null;
   }
+};
+
+// Offer to give access to the folder that contains the files referenced by the given local file (e.g., the files
+// imported by a CellML file) if some of them could not be read, and to reopen the file once access has been given, so
+// that its references get resolved (see locCommon.file()).
+// Note #1: the file may be in one of our folders but we may no longer have permission to read it (e.g., after the Web
+//          browser has been restarted), in which case we offer to allow access to that folder again. Otherwise, we
+//          offer to grant access to a folder (e.g., the folder that contains the file or one of its parent folders).
+// Note #2: asking the user for access requires a user activation (e.g., a click, see webAppFolders.ts), hence we do it
+//          from the button of a toast.
+// Note #3: reopening the file means closing it (which asks the user whether to save it first, if it has been modified)
+//          and opening it again, possibly under another path (see setFileHandle()).
+
+const offerFolderAccess = async (
+  file: locApi.File,
+  filePath: string,
+  fileHandle: FileSystemFileHandle
+): Promise<void> => {
+  if (
+    !webAppFolders.hasDirectoryPicker() ||
+    !file.unresolvedReferences().some((reference: string) => !common.isUrl(reference))
+  ) {
+    return;
+  }
+
+  const folder = await webAppFolders.fileFolder(fileHandle);
+  const folderToAllow = folder && !(await common.hasFilePermission(folder.handle, 'read', false)) ? folder : null;
+
+  const giveAccessAndReopen = async (): Promise<void> => {
+    let accessGiven: boolean;
+
+    try {
+      accessGiven = folderToAllow
+        ? await common.hasFilePermission(folderToAllow.handle, 'read')
+        : !!(await webAppFolders.grantFolderAccess());
+    } catch (error: unknown) {
+      console.warn('OpenCOR: failed to give access to a folder:', common.formatError(error));
+
+      return;
+    }
+
+    if (accessGiven && contentsRef.value?.hasFile(filePath) && (await contentsRef.value.closeFile(filePath))) {
+      await openFileHandles([fileHandle]);
+    }
+  };
+
+  addToast({
+    severity: 'warn',
+    summary: 'Missing Referenced Files',
+    detail: toastIssueDetail(
+      filePath,
+      folderToAllow
+        ? `Some of the files that it references could not be read. Allow access to the "${folderToAllow.handle.name}" folder to read them.`
+        : 'Some of the files that it references could not be read. Grant access to the folder that contains them to read them.'
+    ),
+    action: {
+      label: folderToAllow ? 'Allow Access' : 'Grant Folder Access...',
+      callback: () => {
+        void giveAccessAndReopen();
+      }
+    }
+  });
 };
 
 // Determine whether the given file path is that of a file in the folders to which the user has granted access, i.e. an

@@ -118,25 +118,23 @@ export const grantFolderAccess = async (): Promise<WebAppFolder | null> => {
   return newFolders ? res : null;
 };
 
-// Determine the path of the given file in our folders, i.e. its path within the outermost folder that contains it
-// prefixed with the root of that folder (e.g., "/models/components/component.cellml"), or null if it is in none of our
-// folders.
+// Determine the outermost folder that contains the given file, if any, along with the path of the file within it.
 // Note: a file may be in several of our folders (e.g., if access was granted to both a folder and one of its
 //       subfolders), in which case we use the outermost one, so that the path of the file doesn't depend on the order
 //       in which access was granted to those folders, and so that as many of its references as possible (e.g.,
 //       "../units.cellml") can be resolved.
 
-export const folderFilePath = async (fileHandle: FileSystemFileHandle): Promise<string | null> => {
-  let res: string | null = null;
-  let resDepth = -1;
+const outermostFolder = async (
+  fileHandle: FileSystemFileHandle
+): Promise<{ folder: WebAppFolder; components: string[] } | null> => {
+  let res: { folder: WebAppFolder; components: string[] } | null = null;
 
   for (const folder of await folders()) {
     try {
       const components = await folder.handle.resolve(fileHandle);
 
-      if (components && components.length > resDepth) {
-        res = `/${[folder.root, ...components].join('/')}`;
-        resDepth = components.length;
+      if (components && (!res || components.length > res.components.length)) {
+        res = { folder, components };
       }
     } catch (error: unknown) {
       console.warn(`OpenCOR: failed to look for '${fileHandle.name}' in '${folder.root}':`, formatError(error));
@@ -144,6 +142,22 @@ export const folderFilePath = async (fileHandle: FileSystemFileHandle): Promise<
   }
 
   return res;
+};
+
+// Determine the folder that contains the given file, if any (see outermostFolder()).
+
+export const fileFolder = async (fileHandle: FileSystemFileHandle): Promise<WebAppFolder | null> => {
+  return (await outermostFolder(fileHandle))?.folder ?? null;
+};
+
+// Determine the path of the given file in our folders, i.e. its path within the folder that contains it (see
+// outermostFolder()) prefixed with the root of that folder (e.g., "/models/components/component.cellml"), or null if it
+// is in none of our folders.
+
+export const folderFilePath = async (fileHandle: FileSystemFileHandle): Promise<string | null> => {
+  const res = await outermostFolder(fileHandle);
+
+  return res ? `/${[res.folder.root, ...res.components].join('/')}` : null;
 };
 
 // Split the given path into its components, whatever its directory separators (e.g., "/path/to/models/model.cellml"
