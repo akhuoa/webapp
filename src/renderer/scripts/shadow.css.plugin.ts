@@ -81,12 +81,37 @@ export const shadowCssPlugin = (): Plugin => {
 
 // A Vue template compiler transform to make the static style attributes of our OpenCOR component's templates suitable
 // for its shadow root (see toShadowValue()), e.g., `style="width: 39rem;"` becomes `style="width: 624px;"`.
-// Note: dynamic styles (e.g., `:style="..."`) are not processed, so they should not use `rem` units.
+// Note #1: Vue's own transforms run before ours and one of them replaces a static style attribute with a `:style`
+//          directive, the expression of which is the JSON version of the style (see transformStyle() in
+//          @vue/compiler-dom). So, this is what we look for and process. Such a directive is told apart from a `:style`
+//          directive of ours by its source, which is that of the static style attribute. (We still handle a static
+//          style attribute, should Vue no longer replace it.)
+// Note #2: dynamic styles (e.g., `:style="..."`) are not processed, so their `rem` units must be converted at run time
+//          (see toShadowValue() in src/common/shadowCss.ts and, for instance, BaseDialog.vue).
 
 type NodeTransform = NonNullable<CompilerOptions['nodeTransforms']>[number];
 
 const ELEMENT_NODE = 1;
 const ATTRIBUTE_NODE = 6;
+const DIRECTIVE_NODE = 7;
+
+const toShadowStyleObject = (json: string): string | null => {
+  try {
+    const style = JSON.parse(json) as unknown;
+
+    if (!style || typeof style !== 'object' || Array.isArray(style)) {
+      return null;
+    }
+
+    return JSON.stringify(
+      Object.fromEntries(
+        Object.entries(style).map(([name, value]) => [name, typeof value === 'string' ? toShadowValue(value) : value])
+      )
+    );
+  } catch {
+    return null;
+  }
+};
 
 export const shadowStyleNodeTransform: NodeTransform = (node, context) => {
   if (node.type !== ELEMENT_NODE || !OPENCOR_CUSTOM_ELEMENT_COMPONENTS.test(context.filename)) {
@@ -96,6 +121,21 @@ export const shadowStyleNodeTransform: NodeTransform = (node, context) => {
   for (const prop of node.props) {
     if (prop.type === ATTRIBUTE_NODE && prop.name === 'style' && prop.value) {
       prop.value.content = toShadowValue(prop.value.content);
+    } else if (
+      prop.type === DIRECTIVE_NODE &&
+      prop.name === 'bind' &&
+      prop.arg &&
+      'content' in prop.arg &&
+      prop.arg.content === 'style' &&
+      prop.exp &&
+      'content' in prop.exp &&
+      /^style\s*=/.test(prop.loc.source)
+    ) {
+      const style = toShadowStyleObject(prop.exp.content);
+
+      if (style !== null) {
+        prop.exp.content = style;
+      }
     }
   }
 };
