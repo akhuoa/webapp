@@ -30,12 +30,15 @@
         :hasSeveralFiles="hasSeveralFiles"
         :canSave="canSave"
         :canSaveAs="canSaveAs"
+        :folderRoots="folderRoots"
         :recentFilePaths="recentFilePaths"
         @about="onAboutMenu"
         @changelog="onChangelogMenu"
         @open="onOpenMenu"
         @openLocation="onOpenLocationMenu"
         @grantFolderAccess="onGrantFolderAccessMenu"
+        @forgetFolder="onForgetFolderMenu"
+        @forgetAllFolders="onForgetAllFoldersMenu"
         @openSampleLorenz="onOpenSampleLorenzMenu"
         @reopen="onReopenMenu"
         @clearRecentFiles="onClearRecentFilesMenu"
@@ -2440,25 +2443,25 @@ const onOpenLocationMenu = (): void => {
   openLocationVisible.value = true;
 };
 
-// Grant folder access (for OpenCOR's Web app), so that the files in a folder can be read (see webAppFolders.ts).
-// Note: we keep track of the roots and names of our folders, so that our open location dialog can tell whether a path
-//       may be that of a file in one of them (see OpenLocationDialog.vue).
+// Folder access (for OpenCOR's Web app), so that the files in a folder can be read (see webAppFolders.ts).
+// Note: we keep track of our folders, so that our main menu can list them and our open location dialog can tell whether
+//       a path may be that of a file in one of them, i.e. whether it contains the root or the name of one of them (see
+//       OpenLocationDialog.vue).
 
-const folderNames = vue.ref<string[]>([]);
+const folders = vue.shallowRef<webAppFolders.WebAppFolder[]>([]);
+const folderRoots = vue.computed<string[]>(() => folders.value.map((folder) => folder.root));
+const folderNames = vue.computed<string[]>(() => folders.value.flatMap((folder) => [folder.root, folder.handle.name]));
 
-const loadFolderNames = async (): Promise<void> => {
-  folderNames.value = (await webAppFolders.folders()).flatMap((folder: webAppFolders.WebAppFolder) => [
-    folder.root,
-    folder.handle.name
-  ]);
+const loadFolders = async (): Promise<void> => {
+  folders.value = await webAppFolders.folders();
 };
 
 if (!electronApi && isFullWebApp.value) {
-  void loadFolderNames();
+  void loadFolders();
 
   trackCleanup(
     webAppFolders.onChange(() => {
-      void loadFolderNames();
+      void loadFolders();
     })
   );
 }
@@ -2473,6 +2476,17 @@ const onGrantFolderAccessMenu = async (): Promise<void> => {
       detail: `OpenCOR's Web app can now read the files in the "${folder.handle.name}" folder.`
     });
   }
+};
+
+// Note: the files that are open keep the path under which they were opened, even if they are in a folder that gets
+//       forgotten.
+
+const onForgetFolderMenu = (root: string): void => {
+  void webAppFolders.forgetFolder(root);
+};
+
+const onForgetAllFoldersMenu = (): void => {
+  void webAppFolders.forgetAllFolders();
 };
 
 const onOpenLocation = (url: string): void => {

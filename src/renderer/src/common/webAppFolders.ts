@@ -118,6 +118,20 @@ export const grantFolderAccess = async (): Promise<WebAppFolder | null> => {
   return newFolders ? res : null;
 };
 
+// Forget the folder with the given root or all our folders, so that OpenCOR's Web app no longer reads files from them.
+// Note: a Web browser doesn't let us revoke the permission that it gave us to read a folder, but we no longer keep its
+//       handle, so we can no longer use that permission.
+
+export const forgetFolder = async (root: string): Promise<void> => {
+  await webAppStorage.update(FOLDERS_STORAGE_KEY, (oldValue: unknown) =>
+    foldersFrom(oldValue).filter((folder: WebAppFolder) => folder.root !== root)
+  );
+};
+
+export const forgetAllFolders = async (): Promise<void> => {
+  await webAppStorage.update(FOLDERS_STORAGE_KEY, () => []);
+};
+
 // Determine the outermost folder that contains the given file, if any, along with the path of the file within it.
 // Note: a file may be in several of our folders (e.g., if access was granted to both a folder and one of its
 //       subfolders), in which case we use the outermost one, so that the path of the file doesn't depend on the order

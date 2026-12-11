@@ -50,6 +50,7 @@ const props = defineProps<{
   hasSeveralFiles: boolean;
   canSave: boolean;
   canSaveAs: boolean;
+  folderRoots: string[];
   recentFilePaths: string[];
 }>();
 
@@ -60,6 +61,8 @@ const emit = defineEmits<{
   close: [];
   closeAll: [];
   download: [];
+  forgetAllFolders: [];
+  forgetFolder: [root: string];
   grantFolderAccess: [];
   nextFile: [];
   open: [];
@@ -272,11 +275,40 @@ const menuItems = vue.computed(() => [
       ...(hasDirectoryPicker
         ? [
             {
-              label: 'Grant Folder Access...',
-              icon: 'pi pi-folder-plus',
-              command: () => {
-                emit('grantFolderAccess');
-              }
+              label: 'Folder Access',
+              icon: 'pi pi-folder',
+              items: [
+                {
+                  label: 'Grant Access...',
+                  icon: 'pi pi-folder-plus',
+                  command: () => {
+                    emit('grantFolderAccess');
+                  }
+                },
+                { separator: true },
+                {
+                  label: 'Forget',
+                  icon: 'pi pi-folder-minus',
+                  disabled: () => !props.folderRoots.length,
+                  items: props.folderRoots.map((root: string) => {
+                    return {
+                      label: root,
+                      icon: 'pi pi-folder',
+                      command: () => {
+                        emit('forgetFolder', root);
+                      }
+                    };
+                  })
+                },
+                {
+                  label: 'Forget All',
+                  icon: 'pi pi-trash',
+                  disabled: () => !props.folderRoots.length,
+                  command: () => {
+                    emit('forgetAllFolders');
+                  }
+                }
+              ]
             }
           ]
         : []),
