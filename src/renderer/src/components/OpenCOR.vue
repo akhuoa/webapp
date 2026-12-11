@@ -78,6 +78,7 @@
         @openRecentFile="onStartScreenOpenRecentFile"
         @openLocation="onStartScreenOpenLocation"
         @openSampleLorenz="onStartScreenOpenSampleLorenz"
+        @removeRecentFile="onStartScreenRemoveRecentFile"
         @simulationData="emitSimulationData"
       />
       <BlockingMessageComponent class="app-blocking-message initialising-opencor-message" v-show="initialisingOpencorMessageVisible" message="Initialising OpenCOR..." :progress="initialisation.progress.value" />
@@ -2902,6 +2903,19 @@ const onOpenRecentFileAction = (filePath: string): void => {
   }
 };
 
+// Note: in OpenCOR, our main process removes the recent file itself, but we must also release the contents that we kept
+//       for it if it only existed in memory (see addRecentFile()).
+
+const onRemoveRecentFileAction = (filePath: string): void => {
+  if (electronApi) {
+    closedInMemoryFiles.delete(filePath);
+
+    electronApi.removeRecentFile(filePath);
+  } else {
+    removeRecentFile(filePath);
+  }
+};
+
 // Actions of our start screen (see BackgroundComponent.vue).
 // Note: unlike our main menu, our start screen is not disabled while our UI is not enabled, and our contents are only
 //       inert while our UI is blocked and no dialog is shown (see updateInertElements()), so its actions may still get
@@ -2919,6 +2933,7 @@ const onStartScreenOpen = startScreenAction(onOpenAction);
 const onStartScreenOpenRecentFile = startScreenAction(onOpenRecentFileAction);
 const onStartScreenOpenLocation = startScreenAction(onOpenLocationMenu);
 const onStartScreenOpenSampleLorenz = startScreenAction(onOpenSampleLorenzMenu);
+const onStartScreenRemoveRecentFile = startScreenAction(onRemoveRecentFileAction);
 
 // Save.
 

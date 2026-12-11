@@ -22,6 +22,7 @@
       @openRecentFile="$emit('openRecentFile', $event)"
       @openLocation="$emit('openLocation')"
       @openSampleLorenz="$emit('openSampleLorenz')"
+      @removeRecentFile="$emit('removeRecentFile', $event)"
     />
     <div v-show="fileTabs.length" class="file-tab-bar-container shrink-0">
       <!--
@@ -185,6 +186,7 @@ const emit = defineEmits<{
   openRecentFile: [filePath: string];
   openLocation: [];
   openSampleLorenz: [];
+  removeRecentFile: [filePath: string];
   simulationData: [];
 }>();
 

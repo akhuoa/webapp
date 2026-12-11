@@ -23,16 +23,29 @@
           <section v-if="recentFiles.length" class="recent-files">
             <div :id="recentFilesTitleId" class="opencor-section-title">Recent</div>
             <div class="recent-files-list opencor-panel" role="group" :aria-labelledby="recentFilesTitleId">
-              <button v-for="recentFile in recentFiles" :key="recentFile.path" class="recent-file"
-                type="button"
-                v-hint="recentFile.path"
-                @mousedown.prevent
-                @click="emit('openRecentFile', recentFile.path)"
-              >
-                <i class="pi pi-file recent-file-icon" />
-                <span class="recent-file-name">{{ recentFile.name }}</span>
-                <span class="recent-file-location">{{ recentFile.location }}</span>
-              </button>
+              <!--
+              Note: the remove button of a recent file has an accessible name that says which recent file it removes, so
+                    that the remove buttons of our recent files can be told apart (e.g., by a screen reader).
+              -->
+              <div v-for="recentFile in recentFiles" :key="recentFile.path" class="recent-file-row">
+                <button class="recent-file"
+                  type="button"
+                  v-hint="recentFile.path"
+                  @mousedown.prevent
+                  @click="emit('openRecentFile', recentFile.path)"
+                >
+                  <i class="pi pi-file recent-file-icon" />
+                  <span class="recent-file-name">{{ recentFile.name }}</span>
+                  <span class="recent-file-location">{{ recentFile.location }}</span>
+                </button>
+                <button class="recent-file-remove-button pi pi-times"
+                  type="button"
+                  :aria-label="`Remove ${recentFile.name} from Recent`"
+                  v-hint="'Remove from Recent'"
+                  @mousedown.prevent
+                  @click="onRemoveButtonClick($event, recentFile.path)"
+                />
+              </div>
             </div>
           </section>
         </template>
@@ -71,6 +84,7 @@ const emit = defineEmits<{
   openRecentFile: [filePath: string];
   openLocation: [];
   openSampleLorenz: [];
+  removeRecentFile: [filePath: string];
 }>();
 
 // Give the keyboard focus to our first action, if any (e.g., when the last file gets closed while it had the keyboard
@@ -105,6 +119,30 @@ const recentFiles = vue.computed<{ path: string; name: string; location: string 
     };
   });
 });
+
+// Remove a recent file.
+// Note: if the remove button had the keyboard focus, then we give it to the remove button of the next recent file or,
+//       if none, of the previous one or, if none, to our first action, so that the keyboard focus doesn't get lost. We
+//       do this before the recent file gets removed since, in OpenCOR, it only gets removed once our main process has
+//       let us know about our updated recent files (see mainProcessRecentFilePaths in OpenCOR.vue).
+
+const onRemoveButtonClick = (event: MouseEvent, filePath: string): void => {
+  const removeButton = event.currentTarget as HTMLElement;
+
+  if (removeButton === document.activeElement) {
+    const recentFileRow = removeButton.closest('.recent-file-row');
+    const otherRecentFileRow = recentFileRow?.nextElementSibling ?? recentFileRow?.previousElementSibling;
+    const otherRemoveButton = otherRecentFileRow?.querySelector<HTMLElement>('.recent-file-remove-button');
+
+    if (otherRemoveButton) {
+      otherRemoveButton.focus({ preventScroll: true });
+    } else {
+      focusFirstAction();
+    }
+  }
+
+  emit('removeRecentFile', filePath);
+};
 
 // Our actions, along with their keyboard shortcut.
 // Note: our shortcuts must be in sync with those of our main menu, i.e. src/main/MainMenu.ts for OpenCOR and
@@ -301,11 +339,22 @@ const ACTIONS: { label: string; icon: string; shortcut?: string; command: () => 
   padding: 0.25rem;
 }
 
+.recent-file-row {
+  display: flex;
+  align-items: center;
+  border-radius: 0.375rem;
+}
+
+.recent-file-row:hover {
+  background-color: color-mix(in srgb, var(--p-text-color) 6%, transparent);
+}
+
 .recent-file {
   display: flex;
+  flex: 1 1 auto;
   align-items: baseline;
   gap: 0.625rem;
-  width: 100%;
+  min-width: 0;
   padding: 0.4375rem 0.625rem;
   border: none;
   border-radius: 0.375rem;
@@ -317,16 +366,52 @@ const ACTIONS: { label: string; icon: string; shortcut?: string; command: () => 
   cursor: pointer;
 }
 
-.recent-file:hover {
-  background-color: color-mix(in srgb, var(--p-text-color) 6%, transparent);
-}
-
 .recent-file:active {
   background-color: color-mix(in srgb, var(--p-text-color) 10%, transparent);
 }
 
 .recent-file:focus-visible {
   outline-offset: calc(-1 * var(--opencor-focus-ring-width));
+}
+
+/**
+ * Note: the remove button of a recent file is only shown when hovering the recent file or when it has the keyboard
+ *       focus, except on a device without hover (e.g., a tablet), where it couldn't otherwise be revealed before being
+ *       tapped, yet it would still be tappable (since it is only transparent).
+ */
+
+.recent-file-remove-button {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  width: 1.5rem;
+  height: 1.5rem;
+  margin-right: 0.375rem;
+  border: none;
+  border-radius: 0.25rem;
+  background-color: transparent;
+  color: var(--p-text-muted-color);
+  font-size: 0.625rem;
+  cursor: pointer;
+  opacity: 0;
+  transition: background-color 0.15s ease;
+}
+
+.recent-file-row:hover .recent-file-remove-button,
+.recent-file-remove-button:focus-visible {
+  opacity: 1;
+}
+
+.recent-file-remove-button:hover {
+  background-color: color-mix(in srgb, var(--p-text-color) 12%, transparent);
+  color: var(--p-text-color);
+}
+
+@media (hover: none) {
+  .recent-file-remove-button {
+    opacity: 1;
+  }
 }
 
 .recent-file-icon {

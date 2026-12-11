@@ -144,6 +144,7 @@ electron.contextBridge.exposeInMainWorld('electronApi', {
   loadSettings: (): Promise<Settings> => electron.ipcRenderer.invoke('load-settings'),
   recentFilePathCanonicalised: (filePath: string, canonicalFilePath: string) =>
     electron.ipcRenderer.invoke('recent-file-path-canonicalised', filePath, canonicalFilePath),
+  removeRecentFile: (filePath: string) => electron.ipcRenderer.invoke('remove-recent-file', filePath),
   rendererReady: () => electron.ipcRenderer.invoke('renderer-ready'),
   reopenRecentFile: (filePath: string) => electron.ipcRenderer.invoke('reopen-recent-file', filePath),
   resetAll: () => electron.ipcRenderer.invoke('reset-all'),
