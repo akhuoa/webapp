@@ -12,7 +12,7 @@
   Note #4: we handle Escape ourselves (see onDocumentKeyDown() below).
   -->
   <Dialog ref="dialogRef" :modal="true" appendTo="self" :closeOnEscape="false"
-    :style="{ width: DIALOG_WIDTHS[size], maxWidth: 'calc(100% - 2rem)' }"
+    :style="{ width: DIALOG_WIDTHS[size], maxWidth: DIALOG_MAX_WIDTH }"
     :pt:mask:style="{
       position: 'absolute',
       containerType: 'inline-size',
@@ -45,6 +45,7 @@ import type Dialog from 'primevue/dialog';
 import * as vue from 'vue';
 
 import { ESCAPE_KEY_OVERLAYS } from '../../common/constants';
+import { toShadowValue } from '../../common/shadowCss';
 
 // Note: we emit our hidden event whenever we get hidden, be it because we have been accepted (e.g., using an OK button)
 //       or dismissed (e.g., using Escape or our close button).
@@ -71,11 +72,16 @@ const emit = defineEmits<{
 // The width of our small dialogs (e.g., our message dialogs), medium dialogs (e.g., our About dialog), and large
 // dialogs (e.g., the settings dialog of our interactive view).
 
+// Note: these are styles that we set at run time, so they are not made suitable for our shadow root at build time (see
+//       scripts/shadow.css.plugin.ts), hence we do it here (see toShadowValue()). Otherwise, the size of our dialogs
+//       would depend on the font size of the host document's root element, unlike that of their contents.
+
 const DIALOG_WIDTHS: Record<DialogSize, string> = {
-  sm: '30rem',
-  md: '42.25rem',
-  lg: '67.5rem'
+  sm: toShadowValue('30rem'),
+  md: toShadowValue('42.25rem'),
+  lg: toShadowValue('67.5rem')
 };
+const DIALOG_MAX_WIDTH = toShadowValue('calc(100% - 2rem)');
 
 const { incrementDialogs, decrementDialogs } = useDialogState();
 

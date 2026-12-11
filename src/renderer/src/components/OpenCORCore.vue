@@ -172,6 +172,7 @@ import * as initialisation from '../common/initialisation';
 import * as locCommon from '../common/locCommon';
 import { settings } from '../common/settings';
 import { useShadowCompat } from '../common/shadowCompat';
+import { toShadowValue } from '../common/shadowCss';
 import { useShadowStyles } from '../common/shadowStyles';
 import * as version from '../common/version';
 import { useViewRegistry, ViewCategory } from '../common/viewRegistry';
@@ -776,6 +777,9 @@ trackCleanup(
 //       so we don't show one (our toasts can still be scrolled using the mouse wheel, a trackpad, or the keyboard, and
 //       a toast that is partly cut off shows that there are more of them).
 
+// Note: these are styles that we set at run time, so they are not made suitable for our shadow root at build time (see
+//       scripts/shadow.css.plugin.ts), hence we do it here (see toShadowValue()).
+
 const TOAST_PT = {
   root: {
     style: {
@@ -783,9 +787,9 @@ const TOAST_PT = {
       top: 'var(--main-menu-height, 0px)',
       right: '0',
       boxSizing: 'border-box',
-      width: 'min(25.5rem, 100%)',
+      width: toShadowValue('min(25.5rem, 100%)'),
       maxHeight: 'calc(100% - var(--main-menu-height, 0px))',
-      padding: '0.75rem 0.75rem 0.25rem',
+      padding: toShadowValue('0.75rem 0.75rem 0.25rem'),
       overflowY: 'auto',
       overscrollBehavior: 'contain',
       scrollbarWidth: 'none',
@@ -794,7 +798,7 @@ const TOAST_PT = {
   },
   message: {
     style: {
-      margin: '0 0 0.5rem',
+      margin: toShadowValue('0 0 0.5rem'),
       border: 'none',
       background: 'none',
       boxShadow: 'none',
