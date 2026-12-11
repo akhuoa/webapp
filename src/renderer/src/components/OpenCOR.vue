@@ -109,6 +109,7 @@
         @ok="updateNotAvailableVisible = false"
       />
       <OpenLocationDialog v-model:visible="openLocationVisible"
+        :folderRoots="folderRoots"
         @openLocation="onOpenLocation"
         @close="openLocationVisible = false"
       />
@@ -1958,13 +1959,31 @@ const openFile = (fileFilePathOrFileContents: string | Uint8Array | File, dataUr
   void openProcessedFile(fileFilePathOrFileContents, processFile(fileFilePathOrFileContents, dataUrlFileName), false);
 };
 
-const openFiles = (filesFilePathsOrFileContents: (string | Uint8Array | File)[]): Promise<void> => {
+const openFiles = async (filesFilePathsOrFileContents: (string | Uint8Array | File)[]): Promise<void> => {
+  // Retrieve the files that are in the folders to which the user has granted access, if any (see folderFile()).
+  // Note: we are not called in response to a user activation (e.g., we may be called at startup to handle an action),
+  //       so we don't ask the user for permission to read those folders.
+
+  const filesToOpen: (string | Uint8Array | File)[] = [];
+
+  for (const fileFilePathOrFileContents of filesFilePathsOrFileContents) {
+    if (isFolderFilePath(fileFilePathOrFileContents)) {
+      const file = await folderFile(fileFilePathOrFileContents, false);
+
+      if (file) {
+        filesToOpen.push(file);
+      }
+    } else {
+      filesToOpen.push(fileFilePathOrFileContents);
+    }
+  }
+
   // Start processing all files in parallel but open their tabs in the original order, and resolve once they have all
   // been opened (or not).
   // Note: openProcessedFile() never rejects, so an issue with a file doesn't prevent the next files from being opened
   //       (and therefore from no longer being considered as being opened, see processFile()).
 
-  const processedFiles = filesFilePathsOrFileContents.map((fileFilePathOrFileContents) => {
+  const processedFiles = filesToOpen.map((fileFilePathOrFileContents) => {
     return {
       fileFilePathOrFileContents,
       fileInfoPromise: processFile(fileFilePathOrFileContents)
@@ -2123,6 +2142,50 @@ const setFileHandle = async (file: File, fileHandle: FileSystemFileHandle): Prom
   if (folderFilePath) {
     folderFilePaths.set(file, folderFilePath);
   }
+};
+
+// Retrieve the file at the given path in the folders to which the user has granted access (e.g., "/models/model.omex",
+// see webAppFolders.ts), along with its file handle, so that it can be saved in place (see setFileHandle()), or report
+// an issue and return null if it cannot be retrieved.
+// Note: we can only ask the user for permission to read the folder in response to a user activation (e.g., a click, see
+//       webAppFolders.fileHandle()).
+
+const folderFile = async (filePath: string, requestPermission: boolean): Promise<File | null> => {
+  const fileHandle = await webAppFolders.fileHandle(filePath, requestPermission);
+
+  if (!fileHandle) {
+    reportFileIssue(
+      filePath,
+      'The file could not be accessed. Make sure that it is in a folder to which access has been granted (using "Grant Folder Access..." in the File menu).'
+    );
+
+    return null;
+  }
+
+  try {
+    const file = await fileHandle.getFile();
+
+    await setFileHandle(file, fileHandle);
+
+    return file;
+  } catch (error: unknown) {
+    reportFileIssue(filePath, common.formatMessage(common.formatError(error)));
+
+    return null;
+  }
+};
+
+// Determine whether the given file path is that of a file in the folders to which the user has granted access, i.e. an
+// absolute file path in OpenCOR's Web app (see webAppFolders.folderFilePath()).
+
+const isFolderFilePath = (
+  fileFilePathOrFileContents: string | Uint8Array | File
+): fileFilePathOrFileContents is string => {
+  return (
+    !electronApi &&
+    typeof fileFilePathOrFileContents === 'string' &&
+    common.isAbsoluteFilePath(fileFilePathOrFileContents)
+  );
 };
 
 const droppedFileHandle = (item: DataTransferItem): Promise<FileSystemFileHandle | null> => {
@@ -2314,6 +2377,24 @@ const onOpenLocationMenu = (): void => {
 };
 
 // Grant folder access (for OpenCOR's Web app), so that the files in a folder can be read (see webAppFolders.ts).
+// Note: we keep track of the roots of our folders, so that our open location dialog can tell whether a path is that of
+//       a file in one of them (see OpenLocationDialog.vue).
+
+const folderRoots = vue.ref<string[]>([]);
+
+const loadFolderRoots = async (): Promise<void> => {
+  folderRoots.value = (await webAppFolders.folders()).map((folder: webAppFolders.WebAppFolder) => folder.root);
+};
+
+if (!electronApi && isFullWebApp.value) {
+  void loadFolderRoots();
+
+  trackCleanup(
+    webAppFolders.onChange(() => {
+      void loadFolderRoots();
+    })
+  );
+}
 
 const onGrantFolderAccessMenu = async (): Promise<void> => {
   const folder = await webAppFolders.grantFolderAccess();
@@ -2328,10 +2409,23 @@ const onGrantFolderAccessMenu = async (): Promise<void> => {
 };
 
 const onOpenLocation = (url: string): void => {
-  // Note: no matter whether this is OpenCOR or OpenCOR's Web app, we always retrieve the file contents of a remote
-  //       file. We could, in OpenCOR, rely on libOpenCOR to retrieve it for us, but this would block the UI. To
-  //       retrieve the file here means that it is done asynchronously, which in turn means that the UI is not blocked
-  //       and that we can show a spinning wheel to indicate that something is happening.
+  // Note #1: no matter whether this is OpenCOR or OpenCOR's Web app, we always retrieve the file contents of a remote
+  //          file. We could, in OpenCOR, rely on libOpenCOR to retrieve it for us, but this would block the UI. To
+  //          retrieve the file here means that it is done asynchronously, which in turn means that the UI is not
+  //          blocked and that we can show a spinning wheel to indicate that something is happening.
+  // Note #2: in OpenCOR's Web app, a local file is in a folder to which the user has granted access (see
+  //          OpenLocationDialog.vue). We are called in response to a user activation (i.e. a click or a key press), so
+  //          we can ask the user for permission to read that folder, if needed.
+
+  if (isFolderFilePath(url)) {
+    void folderFile(url, true).then((file: File | null) => {
+      if (file) {
+        openFile(file);
+      }
+    });
+
+    return;
+  }
 
   openFile(url);
 };

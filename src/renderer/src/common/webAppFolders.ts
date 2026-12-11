@@ -146,12 +146,16 @@ export const folderFilePath = async (fileHandle: FileSystemFileHandle): Promise<
   return res;
 };
 
-// Retrieve the contents of the file at the given path in our folders (see folderFilePath()), or return null if there is
-// no such file or if it cannot be read.
-// Note: we don't ask the user for permission to read the folder (which would require a user activation, see
-//       webAppFolders.ts), i.e. we only read the file if we still have permission to read its folder.
+// Retrieve the handle of the file at the given path in our folders (see folderFilePath()), or return null if there is
+// no such file or if it cannot be accessed.
+// Note: we can only access a file if we have permission to read its folder, which we ask the user for, if requested,
+//       but that requires a user activation (e.g., a click, see webAppFolders.ts), so it should only be requested in
+//       response to one.
 
-export const fileContents = async (path: string): Promise<Uint8Array | null> => {
+export const fileHandle = async (
+  path: string,
+  requestPermission: boolean = false
+): Promise<FileSystemFileHandle | null> => {
   if (!path.startsWith('/')) {
     return null;
   }
@@ -165,7 +169,7 @@ export const fileContents = async (path: string): Promise<Uint8Array | null> => 
   }
 
   try {
-    if (!(await hasFilePermission(folder.handle, 'read', false))) {
+    if (!(await hasFilePermission(folder.handle, 'read', requestPermission))) {
       return null;
     }
 
@@ -175,13 +179,30 @@ export const fileContents = async (path: string): Promise<Uint8Array | null> => 
       directoryHandle = await directoryHandle.getDirectoryHandle(component);
     }
 
-    const file = await (await directoryHandle.getFileHandle(fileName)).getFile();
-
-    return new Uint8Array(await file.arrayBuffer());
+    return await directoryHandle.getFileHandle(fileName);
   } catch (error: unknown) {
     if (!(error instanceof DOMException && error.name === 'NotFoundError')) {
-      console.warn(`OpenCOR: failed to read '${path}':`, formatError(error));
+      console.warn(`OpenCOR: failed to access '${path}':`, formatError(error));
     }
+
+    return null;
+  }
+};
+
+// Retrieve the contents of the file at the given path in our folders, or return null if there is no such file or if it
+// cannot be read (see fileHandle()).
+
+export const fileContents = async (path: string): Promise<Uint8Array | null> => {
+  const handle = await fileHandle(path);
+
+  if (!handle) {
+    return null;
+  }
+
+  try {
+    return new Uint8Array(await (await handle.getFile()).arrayBuffer());
+  } catch (error: unknown) {
+    console.warn(`OpenCOR: failed to read '${path}':`, formatError(error));
 
     return null;
   }
