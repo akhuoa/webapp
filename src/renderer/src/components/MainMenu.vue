@@ -209,8 +209,8 @@ const MENUBAR_PT = {
 // common.hasNativeShortcuts()), unless the given shortcut cannot be native (see hasNativeCloseShortcut).
 // Note #1: on macOS, the modifiers are listed in Apple's order, i.e. ⌃, ⌥, ⇧, and then ⌘.
 // Note #2: when installed on macOS, OpenCOR's Web app doesn't get ⌘W since the browser handles it first (as the key
-//          equivalent of its Close Window menu item), so it would close our window rather than our current file. So,
-//          we keep using ⌥⌘W to close a file in that case.
+//          equivalent of its Close Window menu item), so it would close our window rather than our current file. So, we
+//          keep using ⌥⌘W to close a file in that case.
 
 const MACOS_MODIFIERS = ['⌃', '⌥', '⇧', '⌘'];
 
@@ -877,8 +877,8 @@ useOpenCORKeyStroke((event: KeyboardEvent) => {
  *          to the title bar, which switches our display mode between window-controls-overlay and standalone.
  * Note #2: env(titlebar-area-*) is only defined when the window controls overlay is visible, hence our fallbacks.
  * Note #3: an element is not draggable if it is not part of the draggable region (i.e. our menubar) or if it is part of
- *          a non-draggable region. Our "New version available" link is positioned outside of the box of its parent
- *          (see .update-link below), so it needs to be made non-draggable itself, or it couldn't be clicked.
+ *          a non-draggable region. Our "New version available" link is positioned outside of the box of its parent (see
+ *          .update-link below), so it needs to be made non-draggable itself, or it couldn't be clicked.
  */
 
 @media (display-mode: window-controls-overlay) {

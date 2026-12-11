@@ -139,8 +139,8 @@ export const useTheme = vueusecore.createGlobalState(() => {
   //          common.ownDocumentTitle()), since the theme colour of a page that embeds OpenCOR is not ours to change.
   // Note #2: our theme colours are those of the theme-color meta tags in index.html, i.e. one for each colour scheme
   //          (see their media attribute). With our system theme, each meta tag gets back its own theme colour, while
-  //          with our light or dark theme, both meta tags get the theme colour of that theme, whatever the system
-  //          theme is.
+  //          with our light or dark theme, both meta tags get the theme colour of that theme, whatever the system theme
+  //          is.
 
   const LIGHT_THEME_COLOR = '#ffffff';
   const DARK_THEME_COLOR = '#18181b';

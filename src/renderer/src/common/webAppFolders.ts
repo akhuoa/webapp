@@ -174,8 +174,8 @@ export const folderFilePath = async (fileHandle: FileSystemFileHandle): Promise<
   return res ? `/${[res.folder.root, ...res.components].join('/')}` : null;
 };
 
-// Split the given path into its components, whatever its directory separators (e.g., "/path/to/models/model.cellml"
-// or "C:\path\to\models\model.cellml"), ignoring empty components (e.g., those of "//").
+// Split the given path into its components, whatever its directory separators (e.g., "/path/to/models/model.cellml" or
+// "C:\path\to\models\model.cellml"), ignoring empty components (e.g., those of "//").
 
 export const pathComponents = (path: string): string[] => {
   return path.split(/[\\/]/).filter((component: string) => component !== '');

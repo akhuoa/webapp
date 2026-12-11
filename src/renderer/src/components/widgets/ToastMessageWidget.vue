@@ -75,8 +75,8 @@ const LIVES: Record<Severity, number | undefined> = {
   error: undefined
 };
 
-// The action that people can take from us, if any (see OpenCORToastAction), in which case we close ourselves once it has
-// been taken.
+// The action that people can take from us, if any (see OpenCORToastAction), in which case we close ourselves once it
+// has been taken.
 
 const action = vue.computed<OpenCORToastAction | undefined>(() => {
   return props.message.action;

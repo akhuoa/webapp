@@ -3185,10 +3185,10 @@ const urlAction = (url: { search: string; hash: string }): string | null => {
 // trying to start a second instance of OpenCOR.
 // Note #1: our launch queue consumer also gets called for the launch that opened our window, but the action of that
 //          launch, if any, is that of our URL, which we already handle (see below). So, we skip it.
-// Note #2: our launch queue consumer doesn't get called for the launch that opened our window if it was opened in a
-//          tab (rather than as an installed Web app), so we also forget about that action once we have handled it.
-//          Our launch queue consumer gets called straight away, while the action of our URL only gets handled once we
-//          are initialised, so the action of the launch that opened our window cannot get handled twice.
+// Note #2: our launch queue consumer doesn't get called for the launch that opened our window if it was opened in a tab
+//          (rather than as an installed Web app), so we also forget about that action once we have handled it. Our
+//          launch queue consumer gets called straight away, while the action of our URL only gets handled once we are
+//          initialised, so the action of the launch that opened our window cannot get handled twice.
 // Note #3: we may be launched again before being initialised, in which case we wait for our initialisation to be done
 //          before handling the launch (see below).
 // Note #4: we may be launched with some files to open (i.e. the files that were opened with OpenCOR's Web app from the

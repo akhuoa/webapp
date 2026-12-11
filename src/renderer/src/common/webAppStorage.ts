@@ -152,8 +152,8 @@ export const update = async <T>(key: string, updater: (oldValue: unknown) => T):
 // Call the given callback whenever the value of the given key gets updated by an instance of OpenCOR's Web app,
 // including the current one, and return a function to stop doing so.
 // Note: a broadcast channel doesn't receive its own messages, but each call to onChange() uses its own broadcast
-//       channel, so an instance also gets to know about its own updates (and about those of other instances in the
-//       same page).
+//       channel, so an instance also gets to know about its own updates (and about those of other instances in the same
+//       page).
 
 export const onChange = (key: string, callback: () => void): (() => void) | undefined => {
   if (typeof BroadcastChannel === 'undefined') {

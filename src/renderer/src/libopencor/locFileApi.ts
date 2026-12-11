@@ -241,8 +241,8 @@ export class File {
   //          libOpenCOR resolves its references again. This may result in new unresolved references (e.g., the imports
   //          of an imported CellML file), hence we keep going until there are no unresolved references left that we
   //          haven't tried to retrieve.
-  // Note #2: libOpenCOR's file manager only keeps a weak reference to a file, so we keep the files that we create
-  //          until we get released.
+  // Note #2: libOpenCOR's file manager only keeps a weak reference to a file, so we keep the files that we create until
+  //          we get released.
   // Note #3: a reference that cannot be retrieved remains unresolved, in which case libOpenCOR reports it as an issue
   //          of the file, as it would have done anyway.
 
