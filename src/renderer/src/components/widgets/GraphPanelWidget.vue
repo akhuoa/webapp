@@ -5,7 +5,7 @@
       :xAxisAlign="xAxisAlign"
       :xAxisSync="xAxisSync"
       :yAxisSync="yAxisSync"
-      :showLegend="showLegend"
+      v-model:showLegend="showLegend"
       v-model:legendPosition="legendPosition"
       :live="live"
       :theme="theme.useLightMode() ? 'light' : 'dark'"
@@ -61,14 +61,17 @@ withDefaults(
     xAxisSync?: PlotGroup;
     yAxisSync?: PlotGroup;
     contextMenuItems?: (items: ContextMenuItem[]) => ContextMenuItem[];
-    showLegend?: boolean;
     live?: boolean;
   }>(),
   {
-    showLegend: true,
     live: false
   }
 );
+
+// Whether our legend is shown, which our parent can keep in sync using v-model:showLegend (e.g., to share it with other
+// plots), and which is otherwise true by default.
+
+const showLegend = defineModel<boolean>('showLegend', { default: true });
 
 // Where our legend is, which our parent can keep in sync using v-model:legendPosition (e.g., to share it with other
 // plots), and which is otherwise where our plot puts it by default.

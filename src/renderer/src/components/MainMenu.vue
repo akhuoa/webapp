@@ -40,6 +40,7 @@ import { vHint } from '../common/hint';
 import { settings } from '../common/settings';
 import * as version from '../common/version';
 import * as vueCommon from '../common/vueCommon';
+import * as webAppFolders from '../common/webAppFolders';
 
 import { useOpenCORContext, useOpenCORKeyStroke } from './OpenCORContext';
 
@@ -49,6 +50,7 @@ const props = defineProps<{
   hasSeveralFiles: boolean;
   canSave: boolean;
   canSaveAs: boolean;
+  folderRoots: string[];
   recentFilePaths: string[];
 }>();
 
@@ -59,6 +61,9 @@ const emit = defineEmits<{
   close: [];
   closeAll: [];
   download: [];
+  forgetAllFolders: [];
+  forgetFolder: [root: string];
+  grantFolderAccess: [];
   nextFile: [];
   open: [];
   openLocation: [];
@@ -75,7 +80,9 @@ const { themeCanBeChanged } = useOpenCORContext();
 
 const isWindowsOrLinux = common.isWindows() || common.isLinux();
 const isMacOs = common.isMacOs();
+const hasNativeShortcuts = common.hasNativeShortcuts();
 const hasSaveFilePicker = common.hasSaveFilePicker();
+const hasDirectoryPicker = webAppFolders.hasDirectoryPicker();
 const updateAvailable = version.updateAvailable;
 
 // Theme button, which allows the user to cycle through the system, light, and dark themes.
@@ -197,6 +204,50 @@ const MENUBAR_PT = {
   }
 };
 
+// The label of a keyboard shortcut, i.e. the given native shortcut (e.g., "Ctrl+Shift+O" and "⇧⌘O", as in
+// src/main/MainMenu.ts) or, in a browser tab, that shortcut with Alt (e.g., "Ctrl+Shift+Alt+O" and "⌥⇧⌘O", see
+// common.hasNativeShortcuts()), unless the given shortcut cannot be native (see hasNativeCloseShortcut).
+// Note #1: on macOS, the modifiers are listed in Apple's order, i.e. ⌃, ⌥, ⇧, and then ⌘.
+// Note #2: when installed on macOS, OpenCOR's Web app doesn't get ⌘W since the browser handles it first (as the key
+//          equivalent of its Close Window menu item), so it would close our window rather than our current file. So, we
+//          keep using ⌥⌘W to close a file in that case.
+
+const MACOS_MODIFIERS = ['⌃', '⌥', '⇧', '⌘'];
+
+const hasNativeCloseShortcut = hasNativeShortcuts && !isMacOs;
+
+const shortcut = (
+  windowsOrLinuxShortcut: string,
+  macOsShortcut: string,
+  hasNativeShortcut: boolean = hasNativeShortcuts
+): string | undefined => {
+  if (isWindowsOrLinux) {
+    if (hasNativeShortcut) {
+      return windowsOrLinuxShortcut;
+    }
+
+    const keys = windowsOrLinuxShortcut.split('+');
+
+    return [...keys.slice(0, -1), 'Alt', ...keys.slice(-1)].join('+');
+  }
+
+  if (isMacOs) {
+    if (hasNativeShortcut) {
+      return macOsShortcut;
+    }
+
+    const characters = Array.from(macOsShortcut);
+    const modifiers = characters.filter((character: string) => MACOS_MODIFIERS.includes(character));
+
+    return [
+      ...MACOS_MODIFIERS.filter((modifier: string) => modifier === '⌥' || modifiers.includes(modifier)),
+      ...characters.filter((character: string) => !MACOS_MODIFIERS.includes(character))
+    ].join('');
+  }
+
+  return undefined;
+};
+
 // Menu items, which are computed so that they can be reactive to changes in our props, and which return the keyboard
 // focus to where it was when selected (see returnFocusOnCommand() above).
 
@@ -207,7 +258,7 @@ const menuItems = vue.computed(() => [
       {
         label: 'Open...',
         icon: 'pi pi-folder-open',
-        shortcut: isWindowsOrLinux ? 'Ctrl+Alt+O' : isMacOs ? '⌥⌘O' : undefined,
+        shortcut: shortcut('Ctrl+O', '⌘O'),
         command: () => {
           emit('open');
         }
@@ -215,11 +266,52 @@ const menuItems = vue.computed(() => [
       {
         label: 'Open Location...',
         icon: 'pi pi-link',
-        shortcut: isWindowsOrLinux ? 'Ctrl+Shift+Alt+O' : isMacOs ? '⌥⇧⌘O' : undefined,
+        shortcut: shortcut('Ctrl+Shift+O', '⇧⌘O'),
         command: () => {
           emit('openLocation');
         }
       },
+      // Note: without a directory picker, access cannot be granted to a folder (see webAppFolders.ts).
+      ...(hasDirectoryPicker
+        ? [
+            {
+              label: 'Folder Access',
+              icon: 'pi pi-folder',
+              items: [
+                {
+                  label: 'Grant Access...',
+                  icon: 'pi pi-folder-plus',
+                  command: () => {
+                    emit('grantFolderAccess');
+                  }
+                },
+                { separator: true },
+                {
+                  label: 'Forget',
+                  icon: 'pi pi-folder-minus',
+                  disabled: () => !props.folderRoots.length,
+                  items: props.folderRoots.map((root: string) => {
+                    return {
+                      label: root,
+                      icon: 'pi pi-folder',
+                      command: () => {
+                        emit('forgetFolder', root);
+                      }
+                    };
+                  })
+                },
+                {
+                  label: 'Forget All',
+                  icon: 'pi pi-trash',
+                  disabled: () => !props.folderRoots.length,
+                  command: () => {
+                    emit('forgetAllFolders');
+                  }
+                }
+              ]
+            }
+          ]
+        : []),
       {
         label: 'Open Sample',
         icon: 'pi pi-book',
@@ -241,7 +333,7 @@ const menuItems = vue.computed(() => [
           {
             label: 'Most Recent',
             icon: 'pi pi-clock',
-            shortcut: isWindowsOrLinux ? 'Ctrl+Shift+Alt+T' : isMacOs ? '⌥⇧⌘T' : undefined,
+            shortcut: shortcut('Ctrl+Shift+T', '⇧⌘T'),
             command: reopenMostRecentFile,
             disabled: () => !props.recentFilePaths.length
           },
@@ -280,7 +372,7 @@ const menuItems = vue.computed(() => [
             {
               label: 'Save',
               icon: 'pi pi-save',
-              shortcut: isWindowsOrLinux ? 'Ctrl+Alt+S' : isMacOs ? '⌥⌘S' : undefined,
+              shortcut: shortcut('Ctrl+S', '⌘S'),
               command: () => {
                 emit('save');
               },
@@ -289,7 +381,7 @@ const menuItems = vue.computed(() => [
             {
               label: 'Save As...',
               icon: 'pi pi-file-export',
-              shortcut: isWindowsOrLinux ? 'Ctrl+Shift+Alt+S' : isMacOs ? '⌥⇧⌘S' : undefined,
+              shortcut: shortcut('Ctrl+Shift+S', '⇧⌘S'),
               command: () => {
                 emit('saveAs');
               },
@@ -300,7 +392,7 @@ const menuItems = vue.computed(() => [
             {
               label: 'Download',
               icon: 'pi pi-download',
-              shortcut: isWindowsOrLinux ? 'Ctrl+Alt+S' : isMacOs ? '⌥⌘S' : undefined,
+              shortcut: shortcut('Ctrl+S', '⌘S'),
               command: () => {
                 emit('download');
               },
@@ -311,7 +403,7 @@ const menuItems = vue.computed(() => [
       {
         label: 'Next File',
         icon: 'pi pi-arrow-right',
-        shortcut: isWindowsOrLinux ? 'Ctrl+Alt+Tab' : isMacOs ? '⌃⌥⇥' : undefined,
+        shortcut: shortcut('Ctrl+Tab', '⌃⇥'),
         command: () => {
           emit('nextFile');
         },
@@ -320,7 +412,7 @@ const menuItems = vue.computed(() => [
       {
         label: 'Previous File',
         icon: 'pi pi-arrow-left',
-        shortcut: isWindowsOrLinux ? 'Ctrl+Shift+Alt+Tab' : isMacOs ? '⌃⌥⇧⇥' : undefined,
+        shortcut: shortcut('Ctrl+Shift+Tab', '⌃⇧⇥'),
         command: () => {
           emit('previousFile');
         },
@@ -330,7 +422,7 @@ const menuItems = vue.computed(() => [
       {
         label: 'Close',
         icon: 'pi pi-times',
-        shortcut: isWindowsOrLinux ? 'Ctrl+Alt+W' : isMacOs ? '⌥⌘W' : undefined,
+        shortcut: shortcut('Ctrl+W', '⌘W', hasNativeCloseShortcut),
         command: () => {
           emit('close');
         },
@@ -353,7 +445,7 @@ const menuItems = vue.computed(() => [
       {
         label: 'Settings...',
         icon: 'pi pi-cog',
-        shortcut: isWindowsOrLinux ? 'Ctrl+Alt+,' : isMacOs ? '⌥⌘,' : undefined,
+        shortcut: shortcut('Ctrl+,', '⌘,'),
         command: () => {
           emit('settings');
         }
@@ -650,8 +742,13 @@ const blurMainMenu = (): void => {
   }
 };
 
-// Keyboard shortcuts.
+// Keyboard shortcuts, i.e. those of OpenCOR (see src/main/MainMenu.ts) or, in a browser tab, those shortcuts with Alt
+// (see common.hasNativeShortcuts()).
 // Note: we match the letter of a shortcut rather than its physical key (see common.shortcutLetter()).
+
+const hasShortcutAltKey = (event: KeyboardEvent, hasNativeShortcut: boolean = hasNativeShortcuts): boolean => {
+  return event.altKey !== hasNativeShortcut;
+};
 
 useOpenCORKeyStroke((event: KeyboardEvent) => {
   const letter = common.shortcutLetter(event);
@@ -664,15 +761,15 @@ useOpenCORKeyStroke((event: KeyboardEvent) => {
     } else {
       focusMainMenu();
     }
-  } else if (common.isCtrlOrCmd(event) && !event.shiftKey && event.altKey && letter === 'O') {
+  } else if (common.isCtrlOrCmd(event) && !event.shiftKey && hasShortcutAltKey(event) && letter === 'O') {
     event.preventDefault();
 
     emit('open');
-  } else if (common.isCtrlOrCmd(event) && event.shiftKey && event.altKey && letter === 'O') {
+  } else if (common.isCtrlOrCmd(event) && event.shiftKey && hasShortcutAltKey(event) && letter === 'O') {
     event.preventDefault();
 
     emit('openLocation');
-  } else if (common.isCtrlOrCmd(event) && event.shiftKey && event.altKey && letter === 'T') {
+  } else if (common.isCtrlOrCmd(event) && event.shiftKey && hasShortcutAltKey(event) && letter === 'T') {
     event.preventDefault();
 
     reopenMostRecentFile();
@@ -681,7 +778,7 @@ useOpenCORKeyStroke((event: KeyboardEvent) => {
     props.canSave &&
     common.isCtrlOrCmd(event) &&
     !event.shiftKey &&
-    event.altKey &&
+    hasShortcutAltKey(event) &&
     letter === 'S'
   ) {
     event.preventDefault();
@@ -692,7 +789,7 @@ useOpenCORKeyStroke((event: KeyboardEvent) => {
     props.canSaveAs &&
     common.isCtrlOrCmd(event) &&
     event.shiftKey &&
-    event.altKey &&
+    hasShortcutAltKey(event) &&
     letter === 'S'
   ) {
     event.preventDefault();
@@ -703,19 +800,25 @@ useOpenCORKeyStroke((event: KeyboardEvent) => {
     props.canSaveAs &&
     common.isCtrlOrCmd(event) &&
     !event.shiftKey &&
-    event.altKey &&
+    hasShortcutAltKey(event) &&
     letter === 'S'
   ) {
     event.preventDefault();
 
     emit('download');
-  } else if (props.hasFiles && common.isCtrlOrCmd(event) && !event.shiftKey && event.altKey && letter === 'W') {
+  } else if (
+    props.hasFiles &&
+    common.isCtrlOrCmd(event) &&
+    !event.shiftKey &&
+    hasShortcutAltKey(event, hasNativeCloseShortcut) &&
+    letter === 'W'
+  ) {
     event.preventDefault();
 
     emit('close');
 
     /* TODO: enable the settings menu once we have settings for OpenCOR's Web app.
-  } else if (common.isCtrlOrCmd(event) && !event.shiftKey && event.altKey && event.code === 'Comma') {
+  } else if (common.isCtrlOrCmd(event) && !event.shiftKey && hasShortcutAltKey(event) && event.code === 'Comma') {
     event.preventDefault();
 
     emit('settings');
@@ -767,6 +870,34 @@ useOpenCORKeyStroke((event: KeyboardEvent) => {
 :deep(.p-menubar-end) {
   display: flex;
   align-items: center;
+}
+
+/**
+ * When OpenCOR's Web app is installed and its window controls overlay is visible (see display_override in
+ * public/manifest.webmanifest), our menubar takes the place of the title bar. It then stays within the title bar area,
+ * i.e. away from the window controls (on the left on macOS, and on the right on Windows and Linux), and lets the user
+ * drag the window (or double-click to maximise/restore it), except over our root items and buttons.
+ * Note #1: the user can switch between our menubar and the browser's title bar using the button that the browser adds
+ *          to the title bar, which switches our display mode between window-controls-overlay and standalone.
+ * Note #2: env(titlebar-area-*) is only defined when the window controls overlay is visible, hence our fallbacks.
+ * Note #3: an element is not draggable if it is not part of the draggable region (i.e. our menubar) or if it is part of
+ *          a non-draggable region. Our "New version available" link is positioned outside of the box of its parent (see
+ *          .update-link below), so it needs to be made non-draggable itself, or it couldn't be clicked.
+ */
+
+@media (display-mode: window-controls-overlay) {
+  .p-menubar {
+    min-height: env(titlebar-area-height, 0px);
+    padding-left: calc(env(titlebar-area-x, 0px) + 0.25rem);
+    padding-right: calc(100vw - env(titlebar-area-x, 0px) - env(titlebar-area-width, 100vw) + 0.25rem);
+    -webkit-app-region: drag;
+  }
+
+  :deep(.p-menubar-root-list),
+  :deep(.p-menubar-end),
+  .update-link {
+    -webkit-app-region: no-drag;
+  }
 }
 
 :deep(.p-menubar-root-list) {
@@ -866,6 +997,9 @@ useOpenCORKeyStroke((event: KeyboardEvent) => {
 /**
  * Our "New version available" link, which is centred in our menubar, unless our menubar is too narrow for it not to
  * overlap our root items, in which case it is shown at the end of our menubar (before our theme widget, if any).
+ * Note: our link is a plain <button>, so we cannot rely on a global button reset (e.g., when OpenCOR is embedded in a
+ *       host app without one), hence we explicitly set its border, background colour and font family (but not its whole
+ *       font since its line height comes from its text-xs class).
  */
 
 .update-link {
@@ -873,8 +1007,10 @@ useOpenCORKeyStroke((event: KeyboardEvent) => {
   top: 50%;
   left: 50%;
   translate: -50% -50%;
+  border: none;
   background-color: color-mix(in srgb, var(--p-primary-color) 10%, transparent);
   color: var(--p-primary-color);
+  font-family: inherit;
   font-weight: 500;
   font-size: 0.6875rem;
 }

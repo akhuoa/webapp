@@ -22,6 +22,7 @@
       @openRecentFile="$emit('openRecentFile', $event)"
       @openLocation="$emit('openLocation')"
       @openSampleLorenz="$emit('openSampleLorenz')"
+      @removeRecentFile="$emit('removeRecentFile', $event)"
     />
     <div v-show="fileTabs.length" class="file-tab-bar-container shrink-0">
       <!--
@@ -151,6 +152,7 @@ import { vHint } from '../common/hint';
 import * as locCommon from '../common/locCommon';
 import { type FileEditor, useViewRegistry, ViewCategory } from '../common/viewRegistry';
 import * as vueCommon from '../common/vueCommon';
+import * as webAppFolders from '../common/webAppFolders';
 import * as locApi from '../libopencor/locApi';
 
 import BackgroundComponent from './BackgroundComponent.vue';
@@ -184,6 +186,7 @@ const emit = defineEmits<{
   openRecentFile: [filePath: string];
   openLocation: [];
   openSampleLorenz: [];
+  removeRecentFile: [filePath: string];
   simulationData: [];
 }>();
 
@@ -998,11 +1001,6 @@ const onQuestionVisibilityUpdated = (visible: boolean): void => {
 //          only in Chromium-based Web browsers). Any other file (e.g., a remote file or a file opened using a data URL)
 //          gets saved using File|Save As instead.
 
-interface FileSystemFileHandleWithPermission {
-  queryPermission?: (descriptor: { mode: 'readwrite' }) => Promise<PermissionState>;
-  requestPermission?: (descriptor: { mode: 'readwrite' }) => Promise<PermissionState>;
-}
-
 const fileEditor = (fileTab: FileTab): FileEditor | undefined => {
   return viewRegistry.fileEditor(fileTab.file);
 };
@@ -1100,22 +1098,11 @@ const isSameFile = async (fileTab: FileTab, fileHandle: FileSystemFileHandle | u
 };
 
 // Determine whether we can write to the given file, asking the user for permission to do so, if needed.
-// Note #1: we may only be able to read a file (e.g., if it was dropped onto OpenCOR's Web app, see OpenCOR.vue), in
-//          which case the Web browser asks the user whether we can modify it (or, rather, save changes to it).
-// Note #2: the Web browser may not support (asking for) permissions (they are only part of the File System Access API),
-//          in which case we assume that we can write to the file and let writeFile() fail if we cannot.
+// Note: we may only be able to read a file (e.g., if it was dropped onto OpenCOR's Web app, see OpenCOR.vue), in which
+//       case the Web browser asks the user whether we can modify it (or, rather, save changes to it).
 
-const canWriteFile = async (fileHandle: FileSystemFileHandle): Promise<boolean> => {
-  const fileHandleWithPermission = fileHandle as unknown as FileSystemFileHandleWithPermission;
-
-  if (!fileHandleWithPermission.queryPermission || !fileHandleWithPermission.requestPermission) {
-    return true;
-  }
-
-  return (
-    (await fileHandleWithPermission.queryPermission({ mode: 'readwrite' })) === 'granted' ||
-    (await fileHandleWithPermission.requestPermission({ mode: 'readwrite' })) === 'granted'
-  );
+const canWriteFile = (fileHandle: FileSystemFileHandle): Promise<boolean> => {
+  return common.hasFilePermission(fileHandle, 'readwrite');
 };
 
 const writeFile = async (
@@ -1295,7 +1282,7 @@ const doSaveFileAs = async (fileTab: FileTab): Promise<SaveOutcome> => {
     if (showSaveFilePicker) {
       try {
         newFileHandle = await showSaveFilePicker.call(window, { suggestedName: oldFileName });
-        newFilePath = newFileHandle.name;
+        newFilePath = (await webAppFolders.folderFilePath(newFileHandle)) ?? newFileHandle.name;
       } catch (error: unknown) {
         if (error instanceof DOMException && error.name === 'AbortError') {
           return 'notSaved';
@@ -1468,45 +1455,79 @@ const saveFileTo = async (
   //          only retrieved when Vue lets us know that the element has been unmounted, i.e. once our file tab has been
   //          renamed. So, the reference for the old path would never be removed (and its element would never stop being
   //          observed by our file tab bar resize observer), hence we remove it (and stop observing it) ourselves.
+  // Note #5: in OpenCOR's Web app, we must resolve the references of the saved file ourselves (e.g., its imports, if it
+  //          is a CellML file, see locCommon.resolveReferences()), which means awaiting. So, once its references have
+  //          been resolved, we check again whether our file has been edited (and whether our file tab can still be
+  //          renamed) and, if so, start again with a new saved file. The saved file has a file handle, i.e. it is a
+  //          local file, so its references may be local files.
 
   let newContents = contents;
-
-  try {
-    for (let editor = fileEditor(fileTab); editor?.editedSince(newContents); editor = fileEditor(fileTab)) {
-      newContents = await editor.contents();
-    }
-  } catch (error: unknown) {
-    reportRenameIssue(fileTab, newFilePath, error);
-
-    return 'notSaved';
-  }
-
-  // Our file tab may have been closed while we were retrieving the latest contents of our file (see above).
-
-  if (!fileTabs.value.includes(fileTab)) {
-    return 'saved';
-  }
-
-  // Another file tab may have been opened for the saved file since we checked (see above), e.g., the user may have
-  // opened it or saved another file under its name, in which case we cannot rename our file tab (since a file can only
-  // have one file tab).
-
-  const destinationFileTab = findFileTab(newFilePath);
-
-  if (destinationFileTab && destinationFileTab !== fileTab) {
-    reportRenameIssue(fileTab, newFilePath, new Error('the file is already open in another file tab'));
-
-    return 'notSaved';
-  }
-
   let newFile: locApi.File;
 
-  try {
-    newFile = new locApi.File(newFilePath, newContents);
-  } catch (error: unknown) {
-    reportRenameIssue(fileTab, newFilePath, error);
+  for (;;) {
+    try {
+      for (let editor = fileEditor(fileTab); editor?.editedSince(newContents); editor = fileEditor(fileTab)) {
+        newContents = await editor.contents();
+      }
+    } catch (error: unknown) {
+      reportRenameIssue(fileTab, newFilePath, error);
 
-    return 'notSaved';
+      return 'notSaved';
+    }
+
+    // Our file tab may have been closed while we were retrieving the latest contents of our file (see above).
+
+    if (!fileTabs.value.includes(fileTab)) {
+      return 'saved';
+    }
+
+    // Another file tab may have been opened for the saved file since we checked (see above), e.g., the user may have
+    // opened it or saved another file under its name, in which case we cannot rename our file tab (since a file can
+    // only have one file tab). This must be checked before creating the saved file since libOpenCOR would otherwise
+    // give us the file of that other file tab.
+
+    const destinationFileTab = findFileTab(newFilePath);
+
+    if (destinationFileTab && destinationFileTab !== fileTab) {
+      reportRenameIssue(fileTab, newFilePath, new Error('the file is already open in another file tab'));
+
+      return 'notSaved';
+    }
+
+    try {
+      newFile = new locApi.File(newFilePath, newContents);
+    } catch (error: unknown) {
+      reportRenameIssue(fileTab, newFilePath, error);
+
+      return 'notSaved';
+    }
+
+    if (electronApi) {
+      break;
+    }
+
+    try {
+      await locCommon.resolveReferences(newFile, !!newFileHandle);
+    } catch (error: unknown) {
+      newFile.release();
+
+      reportRenameIssue(fileTab, newFilePath, error);
+
+      return 'notSaved';
+    }
+
+    // Start again if our file was edited, our file tab was closed, or another file tab was opened for the saved file
+    // while we were resolving the references of the saved file (see Note #5 above).
+
+    if (
+      !fileEditor(fileTab)?.editedSince(newContents) &&
+      fileTabs.value.includes(fileTab) &&
+      !findFileTab(newFilePath)
+    ) {
+      break;
+    }
+
+    newFile.release();
   }
 
   if (!sameContents(newContents, contents)) {
@@ -1929,6 +1950,24 @@ const simulationData = (modelParameters: string[]): Promise<OpenCORSimulationDat
 
 // Some exposed methods.
 
+// The files that are open, in the order of their file tabs and with their file handle, if any, as well as the file that
+// is selected, so that OpenCOR's Web app can keep track of its session (see webAppSession.ts).
+
+interface OpenedFile {
+  filePath: string;
+  fileHandle?: FileSystemFileHandle;
+}
+
+const openedFiles = vue.computed<OpenedFile[]>(() => {
+  return fileTabs.value.map((fileTab) => {
+    return { filePath: fileTab.file.path(), fileHandle: fileTab.fileHandle };
+  });
+});
+
+const selectedFilePath = vue.computed<string>(() => {
+  return activeFile.value;
+});
+
 defineExpose({
   // General methods.
 
@@ -1940,13 +1979,16 @@ defineExpose({
   canSaveCurrentFileAs,
   closeAllFiles,
   closeCurrentFile,
+  closeFile,
   hasFile,
   hasFiles,
   hasSeveralFiles,
   modifiedFilePaths,
+  openedFiles,
   saveCurrentFile,
   saveCurrentFileAs,
   saveModifiedFiles,
+  selectedFilePath,
   selectFile,
   selectNextFile,
   selectPreviousFile,
@@ -2307,6 +2349,11 @@ if (common.isDocumentTitleOwned() && !simulationOnly.value) {
   visibility: hidden;
 }
 
+/**
+ * The close button of a file tab, which is a plain <button>, so we cannot rely on a global button reset (e.g., when
+ * OpenCOR is embedded in a host app without one), hence we explicitly set its padding, border and background colour.
+ */
+
 .file-tab-close-button {
   display: flex;
   align-items: center;
@@ -2314,6 +2361,7 @@ if (common.isDocumentTitleOwned() && !simulationOnly.value) {
   flex-shrink: 0;
   width: 1.25rem;
   height: 1.25rem;
+  padding: 0;
   border: none;
   border-radius: 0.25rem;
   background-color: transparent;

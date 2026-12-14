@@ -11,8 +11,14 @@
     <meta name="color-scheme" content="light dark" />
     <title>OpenCOR</title>
     <!--
-    Note: our manifest and icons make OpenCOR's Web app installable (together with our service worker, see src/sw.ts).
-          Our theme colour follows the system theme, as does our loading message (see below).
+    Note #1: our manifest and icons make OpenCOR's Web app installable (together with our service worker, see
+             src/sw.ts). Our theme colour follows the system theme, as does our loading message (see below), until
+             OpenCOR has been loaded, after which it follows OpenCOR's theme (see useTheme() in src/common/vueCommon.ts,
+             whose theme colours must therefore be kept in sync with ours).
+    Note #2: when OpenCOR's Web app is installed, its window gets painted using the background colour in our manifest
+             until our page has been loaded, so our manifest also has a dark background colour (and theme colour), for
+             the browsers that support it (see color_scheme_dark in public/manifest.webmanifest). Our colours must
+             therefore be kept in sync with those in our manifest.
     -->
     <link rel="manifest" href="./manifest.webmanifest" />
     <link rel="apple-touch-icon" href="./icons/apple-touch-icon.png" />
@@ -49,9 +55,9 @@
      * Note #2: we let #app go under the home indicator, as a native app would. iOS may, however, lay it out as if the
      *          screen was shorter by the height of the status bar, which src/common/iosInstalledApp.ts then corrects.
      *          (#app must not be position: fixed since iOS would then not draw what is past that shorter screen.)
-     * Note #3: this only applies when OpenCOR's Web app runs as an installed app on iOS, i.e. not in a browser tab,
-     *          not in OpenCOR, and not as an installed app on another platform (see the "opencor-ios-installed-app"
-     *          class in src/common/iosInstalledApp.ts).
+     * Note #3: this only applies when OpenCOR's Web app runs as an installed app on iOS, i.e. not in a browser tab, not
+     *          in OpenCOR, and not as an installed app on another platform (see the "opencor-ios-installed-app" class
+     *          in src/common/iosInstalledApp.ts).
      */
     :root.opencor-ios-installed-app #app {
       padding-top: calc(env(safe-area-inset-top) + 32px);

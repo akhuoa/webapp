@@ -214,3 +214,35 @@ This means that:
 - OpenCOR's styles are injected into its shadow root, so there is no need to import `@opencor/opencor/style.css` anymore (it is now an empty file, which is only kept for backward compatibility);
 - OpenCOR's internals cannot be restyled from your application; and
 - OpenCOR's only styles in your application's document are a `@font-face` rule for [PrimeIcons](https://primevue.org/icons/) (since `@font-face` rules don't apply within a shadow root in all browsers) and a rule that never matches anything, but which PrimeVue needs to position its overlays.
+
+## Actions
+
+OpenCOR can be asked to do something (e.g., open a file) through an action, which can be passed to it in three different ways:
+
+| Way                                                                         | Handled by                                                                                                                         | Example                                             |
+| --------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------- |
+| An `opencor://<action>` link                                                | OpenCOR                                                                                                                            | `opencor://openAboutDialog`                         |
+| A `web+opencor://<action>` link                                             | OpenCOR's Web app, when installed (only in a [Chromium](<https://en.wikipedia.org/wiki/Chromium_(web_browser)>)-based Web browser) | `web+opencor://openAboutDialog`                     |
+| The URL of OpenCOR's Web app with `?opencor://<action>` as its query string | OpenCOR's Web app                                                                                                                  | `https://opencor.ws/app/?opencor://openAboutDialog` |
+
+The following actions are supported (their name is case insensitive):
+
+- `openAboutDialog`: opens the About dialog;
+- `openSettingsDialog`: opens the Settings dialog;
+- `openFile/<file>`: opens the given file; and
+- `openFiles/<file>%7C<file>%7C...`: opens the given files (at least two), which are separated by an encoded `|` (i.e. `%7C`).
+
+where `<file>` is either:
+
+- a URL (e.g., `https://raw.githubusercontent.com/opencor/webapp/refs/heads/main/tests/models/lorenz.cellml`);
+- an absolute file path (with OpenCOR's Web app, only that of a file in a folder to which access has been granted using `Grant Access...` in the `Folder Access` submenu of the `File` menu, e.g., `/path/to/models/model.cellml` if access has been granted to the `models` folder); or
+- a data URL of a zipped CellML file (i.e. `data:application/x.vnd.zip-cellml+zip;base64,...`) or of a COMBINE archive (i.e. `data:application/zip;base64,...`).
+
+Notes:
+
+- The arguments of an action are not decoded, so that a URL can contain encoded characters (e.g., `%20`), except for absolute file paths, which must be encoded if they contain a space or a non-ASCII character (e.g., `/Users/John%20Smith/model.cellml`). This is also why the files of an `openFiles` action must be separated by an encoded `|`. An encoded `|` is only considered to be a separator if it is followed by the start of a file (i.e. a URL, an absolute file path, or a data URL), so a URL may itself contain an encoded `|` (e.g., in its query string).
+- With OpenCOR's Web app, a data URL can also be given in the hash of the URL (e.g., `https://opencor.ws/app/?opencor://openFile/#data:application/zip;base64,...`), so that it doesn't get sent to the server (and doesn't count towards the server's URL length limit).
+- When it gets a `web+opencor://` link, OpenCOR's Web app gets the whole link encoded by the Web browser, which it then decodes once, so the link is handled exactly as if it was an `opencor://` link.
+- Once OpenCOR's Web app has handled the action in its URL, it removes it from its URL.
+- An action that is not supported (or an `openFile` action with several files or an `openFiles` action with only one file) is reported as such.
+- The actions can be tested using [`tests/urischeme/index.html`](https://github.com/opencor/webapp/blob/main/tests/urischeme/index.html), which must be opened in a Web browser that passes custom schemes to the operating system.

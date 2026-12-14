@@ -152,13 +152,21 @@ const updateTooltipPosition = (event: Event): void => {
 </script>
 
 <style scoped>
+/**
+ * A toolbar button, which is a plain <button>, so we cannot rely on a global button reset (e.g., when OpenCOR is
+ * embedded in a host app without one), hence we explicitly set its padding, border, background colour and font (which
+ * our tooltip inherits).
+ */
+
 .toolbar-button {
   --toolbar-button-color: var(--p-text-muted-color);
   --toolbar-button-hover-color: var(--p-text-color);
 
+  padding: 0;
   border: none;
   background-color: transparent;
   color: var(--toolbar-button-color);
+  font: inherit;
   transition:
     background-color 0.15s ease,
     color 0.15s ease,

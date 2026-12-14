@@ -1,13 +1,38 @@
 {
   "id": "./",
-  "name": "OpenCOR",
-  "short_name": "OpenCOR",
+  "name": "Web OpenCOR",
+  "short_name": "Web OpenCOR",
   "description": "A Web-based modelling environment for organising, editing, simulating, and analysing CellML files.",
   "start_url": "./",
   "scope": "./",
   "display": "standalone",
+  "display_override": ["window-controls-overlay"],
+  "launch_handler": {
+    "client_mode": ["focus-existing", "auto"]
+  },
+  "protocol_handlers": [
+    {
+      "protocol": "web+opencor",
+      "url": "./?%s"
+    }
+  ],
+  "file_handlers": [
+    {
+      "action": "./",
+      "accept": {
+        "application/cellml+xml": [".cellml"],
+        "application/sedml+xml": [".sedml"],
+        "application/omex+zip": [".omex"],
+        "application/celldl+xml": [".celldl"]
+      }
+    }
+  ],
   "background_color": "#ffffff",
   "theme_color": "#ffffff",
+  "color_scheme_dark": {
+    "background_color": "#18181b",
+    "theme_color": "#18181b"
+  },
   "icons": [
     {
       "src": "icons/icon-192.png",

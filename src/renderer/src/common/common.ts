@@ -1,5 +1,6 @@
 import type { OpenCORSimulationDataValue, OpenCORSimulationData, OpenCORTheme } from '../../index';
 
+import { INSTALLED_WEB_APP_NAME } from './constants';
 import * as dependencies from './dependencies';
 import { electronApi } from './electronApi';
 
@@ -118,14 +119,52 @@ export const shortcutLetter = (event: KeyboardEvent): string | null => {
   return /^Key([A-Z])$/.exec(event.code)?.[1] ?? null;
 };
 
+// A method to determine whether OpenCOR's Web app runs as an installed app, i.e. in its own window rather than in a
+// browser tab.
+// Note: the display mode of an installed app is normally that of our manifest (i.e. standalone, see
+//       public/manifest.webmanifest), but the user or the browser may change it (e.g., to fullscreen), and iOS only
+//       tells us that we are installed through navigator.standalone (see src/common/iosInstalledApp.ts).
+
+const INSTALLED_WEB_APP_DISPLAY_MODES = ['standalone', 'minimal-ui', 'fullscreen', 'window-controls-overlay'];
+
+export const isInstalledWebApp = (): boolean => {
+  return (
+    !electronApi &&
+    ((navigator as Navigator & { standalone?: boolean }).standalone === true ||
+      INSTALLED_WEB_APP_DISPLAY_MODES.some(
+        (displayMode: string) => window.matchMedia(`(display-mode: ${displayMode})`).matches
+      ))
+  );
+};
+
+// A method to determine whether OpenCOR can use the same keyboard shortcuts as a native application (e.g., Ctrl+O
+// rather than Ctrl+Alt+O), i.e. whether it runs in OpenCOR or as an installed Web app. Otherwise, i.e. in a browser
+// tab, the browser keeps some of those shortcuts for itself (e.g., Ctrl+W), hence we add Alt to all of them.
+// Note #1: in an installed Web app, i.e. in its own window, the browser lets the page handle those shortcuts first.
+// Note #2: when OpenCOR is used as a library (i.e. if the title of our document is not ours, see ownDocumentTitle()),
+//          its host application may itself be installed, but its keyboard shortcuts are not ours to take, so we keep
+//          using Alt.
+
+export const hasNativeShortcuts = (): boolean => {
+  return !!electronApi || (isDocumentTitleOwned() && isInstalledWebApp());
+};
+
 // Some methods to let OpenCOR own the title of its document (e.g., to show the name of the selected file in it, see
 // ContentsComponent.vue), which is only the case when OpenCOR is not used as a library (see main.ts) since the title of
 // a page that embeds OpenCOR is not ours to change.
+// Note: when OpenCOR's Web app runs as an installed app, its window title is that of its document, so we then use the
+//       name under which it is installed (see INSTALLED_WEB_APP_NAME), so that its window can be told apart from that
+//       of OpenCOR. This must be done before ContentsComponent.vue gets mounted since it then keeps our title as its
+//       original title.
 
 let _documentTitleOwned = false;
 
 export const ownDocumentTitle = (): void => {
   _documentTitleOwned = true;
+
+  if (isInstalledWebApp()) {
+    document.title = INSTALLED_WEB_APP_NAME;
+  }
 };
 
 export const isDocumentTitleOwned = (): boolean => {
@@ -494,6 +533,59 @@ export interface WindowWithSaveFilePicker {
 
 export const hasSaveFilePicker = (): boolean => {
   return typeof window !== 'undefined' && !!(window as unknown as WindowWithSaveFilePicker).showSaveFilePicker;
+};
+
+// The open file picker of the File System Access API (only Chromium-based Web browsers have it), which, unlike an input
+// element of type file, gives us the handle of the selected file(s), so that they can then be saved where they are.
+
+export interface WindowWithOpenFilePicker {
+  showOpenFilePicker?: (options?: { multiple?: boolean }) => Promise<FileSystemFileHandle[]>;
+}
+
+// The launch queue of the Launch Handler API (only Chromium-based Web browsers have it), through which an installed Web
+// app that is already running gets to know about it being launched again (see launch_handler in manifest.webmanifest),
+// possibly with some files to open (see file_handlers in manifest.webmanifest).
+
+export interface WebAppLaunchParams {
+  targetURL?: string;
+  files?: FileSystemHandle[];
+}
+
+export interface WindowWithLaunchQueue {
+  launchQueue?: {
+    setConsumer: (consumer: (launchParams: WebAppLaunchParams) => void) => void;
+  };
+}
+
+// Determine whether we can read from or write to the given file (or folder), asking the user for permission to do so,
+// if needed and requested.
+// Note #1: asking the user for permission requires a user activation (e.g., a click), so permission should only be
+//          requested in response to one.
+// Note #2: the Web browser may not support (asking for) permissions (they are only part of the File System Access API),
+//          in which case we assume that we have permission and let reading/writing the file fail if we don't.
+
+export type FilePermissionMode = 'read' | 'readwrite';
+
+interface FileSystemFileHandleWithPermission {
+  queryPermission?: (descriptor: { mode: FilePermissionMode }) => Promise<PermissionState>;
+  requestPermission?: (descriptor: { mode: FilePermissionMode }) => Promise<PermissionState>;
+}
+
+export const hasFilePermission = async (
+  fileHandle: FileSystemHandle,
+  mode: FilePermissionMode,
+  request: boolean = true
+): Promise<boolean> => {
+  const fileHandleWithPermission = fileHandle as unknown as FileSystemFileHandleWithPermission;
+
+  if (!fileHandleWithPermission.queryPermission || !fileHandleWithPermission.requestPermission) {
+    return true;
+  }
+
+  return (
+    (await fileHandleWithPermission.queryPermission({ mode })) === 'granted' ||
+    (request && (await fileHandleWithPermission.requestPermission({ mode })) === 'granted')
+  );
 };
 
 // A method to trigger a browser download for a file.

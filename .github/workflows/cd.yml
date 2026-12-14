@@ -37,6 +37,11 @@ jobs:
               exit 1
             fi
           done
+      - name: Install bun
+        uses: oven-sh/setup-bun@v2
+      - name: Check the changelog
+        # Make sure that we never release a version without telling our users what has changed in it.
+        run: bun changelog:check
   releases:
     if: ${{ github.repository == 'opencor/webapp' }}
     needs: version

@@ -11,6 +11,9 @@
     <div class="toast-text">
       <div v-if="message.summary" class="toast-summary">{{ message.summary }}</div>
       <div v-if="message.detail" class="toast-detail">{{ message.detail }}</div>
+      <div v-if="action" class="toast-action">
+        <Button :label="action.label" size="small" severity="secondary" outlined @click="onAction" />
+      </div>
     </div>
     <ToolbarButtonWidget v-if="message.closable !== false" class="toast-close-button"
       icon="pi pi-times"
@@ -23,10 +26,11 @@
 </template>
 
 <script setup lang="ts">
-import type { ToastMessageOptions } from 'primevue/toast';
 import * as vue from 'vue';
 
 import { TOAST_LIFE, WARNING_TOAST_LIFE } from '../../common/constants';
+
+import type { OpenCORToastAction, OpenCORToastMessageOptions } from '../OpenCORToast';
 
 // A toast message, which is shown using the container slot of PrimeVue's Toast component (see OpenCOR.vue), and which
 // looks like our message dialogs (see dialogs/message-dialog.css), i.e. a severity icon next to some text.
@@ -34,7 +38,7 @@ import { TOAST_LIFE, WARNING_TOAST_LIFE } from '../../common/constants';
 type Severity = 'info' | 'success' | 'warn' | 'error';
 
 const props = defineProps<{
-  message: ToastMessageOptions;
+  message: OpenCORToastMessageOptions;
 }>();
 
 const emit = defineEmits<{
@@ -57,7 +61,8 @@ const severity = vue.computed<Severity>(() => {
 });
 
 // Close ourselves once our life is over, which depends on our severity, with an error being shown until it is closed
-// (so that the user has time to read it and, if needed, to copy it).
+// (so that the user has time to read it and, if needed, to copy it), as is a toast with an action (so that the user has
+// time to take it, see below).
 // Note #1: our life is paused while we are hovered or have the keyboard focus (e.g., our close button), so that the
 //          user has time to read us.
 // Note #2: we handle our life ourselves (rather than letting PrimeVue do it) since PrimeVue only pauses it while a
@@ -70,7 +75,20 @@ const LIVES: Record<Severity, number | undefined> = {
   error: undefined
 };
 
-let lifeRemaining = LIVES[severity.value];
+// The action that people can take from us, if any (see OpenCORToastAction), in which case we close ourselves once it
+// has been taken.
+
+const action = vue.computed<OpenCORToastAction | undefined>(() => {
+  return props.message.action;
+});
+
+const onAction = (): void => {
+  action.value?.callback();
+
+  emit('close');
+};
+
+let lifeRemaining = action.value ? undefined : LIVES[severity.value];
 let lifeStartedAt = 0;
 let lifeTimeout: number | undefined;
 let hovered = false;
@@ -197,6 +215,10 @@ vue.onBeforeUnmount(() => {
   line-height: 1.25rem;
   white-space: pre-line;
   overflow-wrap: anywhere;
+}
+
+.toast-action {
+  margin-top: 0.375rem;
 }
 
 .toast-close-button {

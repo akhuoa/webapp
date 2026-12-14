@@ -36,3 +36,23 @@ protocols:
   name: OpenCOR
   schemes:
     - opencor
+# The files that can be opened with OpenCOR from the file explorer (they get passed to OpenCOR on its command line on
+# Windows and Linux, and through the open-file event on macOS, see src/main/index.ts).
+# Note: this must be in sync with file_handlers in src/renderer/public/manifest.webmanifest.
+fileAssociations:
+  - ext: cellml
+    name: CellML File
+    mimeType: application/cellml+xml
+    role: Editor
+  - ext: sedml
+    name: SED-ML File
+    mimeType: application/sedml+xml
+    role: Editor
+  - ext: omex
+    name: COMBINE Archive
+    mimeType: application/omex+zip
+    role: Editor
+  - ext: celldl
+    name: CellDL File
+    mimeType: application/celldl+xml
+    role: Editor

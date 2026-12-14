@@ -1,5 +1,11 @@
 export const URI_SCHEME: string = 'opencor';
 export const FULL_URI_SCHEME: string = `${URI_SCHEME}://`;
+export const FULL_WEB_URI_SCHEME: string = `web+${FULL_URI_SCHEME}`;
+
+// The name under which OpenCOR's Web app is installed (see name and short_name in public/manifest.webmanifest), which
+// must be kept in sync with our manifest.
+
+export const INSTALLED_WEB_APP_NAME: string = 'Web OpenCOR';
 
 export const VERY_SHORT_DELAY: number = 19;
 export const SHORT_DELAY: number = 69;

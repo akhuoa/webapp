@@ -61,6 +61,11 @@ import * as vue from 'vue';
 import * as common from '../../common/common';
 import { electronApi } from '../../common/electronApi';
 import { vHint } from '../../common/hint';
+import * as webAppFolders from '../../common/webAppFolders';
+
+const props = defineProps<{
+  folderNames?: string[];
+}>();
 
 const emit = defineEmits<{
   openLocation: [url: string];
@@ -111,7 +116,10 @@ const checked = vue.ref<boolean>(false);
 //          cannot know. Neither is a "file" URL or a file path that doesn't end with a file name (e.g., "file:/",
 //          "file:///some/path/", "/", "/some/path/..", or "C:\"), since it cannot refer to a file. Note that the query
 //          and fragment of a "file" URL are ignored by libOpenCOR (e.g., "file:///some/path/model.omex?a=b#c" refers to
-//          "/some/path/model.omex"), hence we only check its path.
+//          "/some/path/model.omex"), hence we only check its path. In OpenCOR's Web app, a local file can only be
+//          opened if it is in a folder to which the user has granted access (see webAppFolders.ts), so its absolute
+//          path must contain the name of one of those folders (e.g., "/path/to/models/model.omex" for a "models"
+//          folder, see webAppFolders.fileHandle()).
 // Note #6: the path of a Web address may contain dot segments (e.g., "https://example.com/some/path/../model.omex"),
 //          which we resolve (e.g., "https://example.com/some/model.omex"), so that people know which URL will really be
 //          opened, and so that the name of the file that gets opened is not "." or ".." (e.g., for
@@ -168,9 +176,11 @@ const resolvedDotSegmentsUrl = (urlWithScheme: string, parsedUrl: URL): string =
 
 // What can be entered, depending on whether local files are supported (see Note #5 above).
 
-const localFilesSupported = !!electronApi;
-const inputDescription = localFilesSupported ? 'URL or path' : 'URL';
-const validInputDescription = localFilesSupported ? 'Web address or file path' : 'Web address';
+const localFilesSupported = vue.computed<boolean>(() => !!electronApi || !!props.folderNames?.length);
+const inputDescription = vue.computed<string>(() => (localFilesSupported.value ? 'URL or path' : 'URL'));
+const validInputDescription = vue.computed<string>(() =>
+  localFilesSupported.value ? 'Web address or file path' : 'Web address'
+);
 
 // What describes our input field (which accessible name is what can be entered since it only has a placeholder, i.e. an
 // example of what can be entered), i.e. our description and, if any, our issue or what will be opened.
@@ -194,11 +204,22 @@ const inputDescribedBy = vue.computed<string>(() => {
 // The local file to open, if any (see Note #5 above).
 
 const localFile = vue.computed<string>(() => {
-  if (!localFilesSupported) {
+  if (!localFilesSupported.value) {
     return '';
   }
 
   const trimmedUrl = url.value.trim();
+
+  if (!electronApi) {
+    return (POSIX_ABSOLUTE_FILE_PATH_REGEX.test(trimmedUrl) || WINDOWS_ABSOLUTE_FILE_PATH_REGEX.test(trimmedUrl)) &&
+      !DOT_SEGMENT_FILE_PATH_REGEX.test(trimmedUrl) &&
+      webAppFolders
+        .pathComponents(trimmedUrl)
+        .slice(0, -1)
+        .some((component: string) => props.folderNames?.includes(component))
+      ? trimmedUrl
+      : '';
+  }
 
   if (FILE_URL_REGEX.test(trimmedUrl)) {
     // Note: we check the host of our "file" URL as typed (as libOpenCOR does) rather than as normalised by the URL
