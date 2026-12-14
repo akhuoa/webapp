@@ -195,6 +195,7 @@ label.settings-row {
   border-radius: 0.375rem;
   background: none;
   color: var(--p-text-muted-color);
+  font-family: inherit;
   font-size: 0.8125rem;
   cursor: pointer;
 }

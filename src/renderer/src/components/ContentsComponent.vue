@@ -2356,6 +2356,7 @@ if (common.isDocumentTitleOwned() && !simulationOnly.value) {
   flex-shrink: 0;
   width: 1.25rem;
   height: 1.25rem;
+  padding: 0;
   border: none;
   border-radius: 0.25rem;
   background-color: transparent;

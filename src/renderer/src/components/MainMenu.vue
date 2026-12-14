@@ -1000,8 +1000,10 @@ useOpenCORKeyStroke((event: KeyboardEvent) => {
   top: 50%;
   left: 50%;
   translate: -50% -50%;
+  border: none;
   background-color: color-mix(in srgb, var(--p-primary-color) 10%, transparent);
   color: var(--p-primary-color);
+  font-family: inherit;
   font-weight: 500;
   font-size: 0.6875rem;
 }

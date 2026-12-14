@@ -621,8 +621,10 @@ vue.onBeforeUnmount(() => {
   align-items: center;
   justify-content: center;
   width: auto;
-  background: transparent;
+  padding: 0;
+  border: none;
   border-radius: 4px;
+  background: transparent;
   color: var(--p-text-muted-color);
   transition:
     background-color 0.15s,

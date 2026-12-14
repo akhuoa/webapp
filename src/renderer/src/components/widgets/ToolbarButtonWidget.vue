@@ -156,9 +156,11 @@ const updateTooltipPosition = (event: Event): void => {
   --toolbar-button-color: var(--p-text-muted-color);
   --toolbar-button-hover-color: var(--p-text-color);
 
+  padding: 0;
   border: none;
   background-color: transparent;
   color: var(--toolbar-button-color);
+  font-family: inherit;
   transition:
     background-color 0.15s ease,
     color 0.15s ease,

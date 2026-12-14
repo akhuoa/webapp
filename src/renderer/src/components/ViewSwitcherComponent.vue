@@ -324,6 +324,7 @@ vue.watch(
  */
 
 .view-icon {
+  padding: 0;
   border: none;
   background-color: transparent;
   color: var(--p-text-muted-color);

@@ -285,6 +285,7 @@ const ACTIONS: { label: string; icon: string; shortcut?: string; command: () => 
   border-radius: 0.375rem;
   background: none;
   color: var(--p-text-color);
+  font-family: inherit;
   font-size: 0.875rem;
   text-align: left;
   white-space: nowrap;
@@ -360,6 +361,7 @@ const ACTIONS: { label: string; icon: string; shortcut?: string; command: () => 
   border-radius: 0.375rem;
   background: none;
   color: var(--p-text-color);
+  font-family: inherit;
   font-size: 0.875rem;
   text-align: left;
   white-space: nowrap;
@@ -388,6 +390,7 @@ const ACTIONS: { label: string; icon: string; shortcut?: string; command: () => 
   width: 1.5rem;
   height: 1.5rem;
   margin-right: 0.375rem;
+  padding: 0;
   border: none;
   border-radius: 0.25rem;
   background-color: transparent;
