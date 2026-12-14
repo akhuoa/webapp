@@ -1,10 +1,19 @@
 [
   {
+    "version": "1.20261214.2",
+    "changes": [
+      {
+        "type": "improved",
+        "description": "In the **Interactive Simulation Experiment** view, showing or hiding the legend of a plot now shows or hides the legend of all the plots."
+      }
+    ]
+  },
+  {
     "version": "1.20261214.1",
     "changes": [
       {
         "type": "added",
-        "description": "Our CI/CD workflows now check that the changelog has an entry for the current version of OpenCOR and that it is well formed, so that every new version comes with a list of its changes."
+        "description": "Our CI/CD workflows now check that the changelog has an entry for the current version of OpenCOR and that it is well formed."
       }
     ]
   },
@@ -120,7 +129,7 @@
     "changes": [
       {
         "type": "improved",
-        "description": "In the **Interactive Simulation Experiment** view, moving the legend of a graph panel (using its context menu) now also moves the legends of the other graph panels, so that their plotting areas stay lined up."
+        "description": "In the **Interactive Simulation Experiment** view, moving the legend of a graph panel (using its context menu) now also moves the legends of the other graph panels."
       }
     ]
   },
@@ -345,7 +354,7 @@
       },
       {
         "type": "improved",
-        "description": "The **Unsupported File Type** view now lists the views that support a file, so that one of them can be switched to."
+        "description": "The **Unsupported File Type** view now lists the views that support a file."
       },
       {
         "type": "improved",
