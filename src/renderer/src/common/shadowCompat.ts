@@ -55,7 +55,7 @@ const patchActiveElement = (): void => {
   opencorDocument[OPENCOR_ACTIVE_ELEMENT_PATCHED] = true;
 };
 
-// The events for which we want listeners outside of our shadow root (e.g., on the host document or the window) to see
+// The events for which we want listeners on the host document and the window to see
 // the element from which they originated within our shadow root as their target.
 
 const EVENTS = [
@@ -79,31 +79,18 @@ const OPENCOR_EVENT_TARGETS_KEPT = Symbol.for('opencor.eventTargetsKept');
 
 const nativeTarget = Object.getOwnPropertyDescriptor(Event.prototype, 'target')?.get;
 
-// Determine whether the given node is within the given shadow root, possibly within a shadow root of its own (e.g.,
-// CellDL Editor's SVG panel).
-
-const isWithin = (node: Node, shadowRoot: ShadowRoot): boolean => {
-  let root = node.getRootNode();
-
-  while (root instanceof ShadowRoot) {
-    if (root === shadowRoot) {
-      return true;
-    }
-
-    root = root.host.getRootNode();
-  }
-
-  return false;
-};
-
 const keepEventTarget = (event: Event): void => {
   // Note #1: we listen to the window in the capturing phase, i.e. before any listener on the host document (incl. its
   //          capturing listeners, e.g., PrimeVue's ContextMenu uses one to determine whether a click occurred outside of
   //          it), so we can determine the target of an event as seen from within our shadow root (i.e. the first node in
   //          the event's composed path that belongs to our shadow root) and keep it for listeners outside of our shadow
   //          root.
-  // Note #2: listeners within our shadow root (incl. within a shadow root of its own) still get the target that the
-  //          browser would give them.
+  // Note #2: only listeners on the host document and the window (which is where PrimeVue and we listen from outside of
+  //          our shadow root) get that target. Listeners on an element or a shadow root, be it within our shadow root
+  //          (incl. within a shadow root of its own) or around our shadow host, still get the target that the browser
+  //          would give them. This matters for a host application that checks whether the target of an event is within
+  //          one of its elements (e.g., the focus trap of a dialog that contains our OpenCOR component), something that
+  //          would otherwise fail since Node.contains() doesn't look into shadow roots.
 
   if (!nativeTarget || Object.hasOwn(event, 'target')) {
     return;
@@ -124,8 +111,7 @@ const keepEventTarget = (event: Event): void => {
           get() {
             const currentTarget = (this as Event).currentTarget;
 
-            return currentTarget instanceof Node &&
-              (currentTarget === shadowRoot || isWithin(currentTarget, shadowRoot))
+            return currentTarget instanceof Element || currentTarget instanceof ShadowRoot
               ? nativeTarget.call(this)
               : target;
           }
