@@ -32,6 +32,7 @@
     "build": "bun src/renderer/scripts/libopencor.ts && electron-vite build",
     "build:web": "bun --cwd src/renderer build",
     "build:web:stats": "bun --cwd src/renderer build:stats",
+    "changelog:check": "bun src/renderer/scripts/changelog.check.ts",
     "clean": "bun src/renderer/scripts/clean.ts",
     "dependencies:update": "bun src/renderer/scripts/dependencies.update.ts",
     "dev": "bun src/renderer/scripts/libopencor.ts && electron-vite dev --watch",

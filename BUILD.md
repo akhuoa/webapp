@@ -53,6 +53,7 @@
 | `archive:web`         | Archive OpenCOR's Web app                                                  |
 | `build`               | Build OpenCOR                                                              |
 | `build:web`           | Build OpenCOR's Web app                                                    |
+| `changelog:check`     | Check that the changelog has an entry for the current version              |
 | `clean`               | Clean OpenCOR's environment                                                |
 | `dependencies:update` | Update all dependencies                                                    |
 | `dev`                 | (Build and) start the development version of OpenCOR and OpenCOR's Web app |
@@ -70,7 +71,7 @@
 
 # Releasing
 
-To release a new version of OpenCOR, update its version (`bun version:new`), commit it, and create a [GitHub release](https://github.com/opencor/webapp/releases) with a tag named after it (i.e. `vX.YYYYMMDD.Z` for version `X.YYYYMMDD.Z`). Our [CD workflow](.github/workflows/cd.yml) then builds and releases OpenCOR for all our platforms, deploys its Web app, and publishes it as a component to [npm](https://www.npmjs.com/package/@opencor/opencor). It fails if the tag doesn't match the version in `package.json` and `src/renderer/package.json`.
+To release a new version of OpenCOR, update its version (`bun version:new`), add an entry for it at the top of [`src/renderer/changelog.json`](src/renderer/changelog.json) (`bun changelog:check` checks that it is there), commit both, and create a [GitHub release](https://github.com/opencor/webapp/releases) with a tag named after it (i.e. `vX.YYYYMMDD.Z` for version `X.YYYYMMDD.Z`). Our [CD workflow](.github/workflows/cd.yml) then builds and releases OpenCOR for all our platforms, deploys its Web app, and publishes it as a component to [npm](https://www.npmjs.com/package/@opencor/opencor). It fails if the tag doesn't match the version in `package.json` and `src/renderer/package.json`, or if the changelog has no entry for that version.
 
 # Notes
 
