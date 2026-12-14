@@ -23,7 +23,7 @@
     "url": "git+https://github.com/opencor/webapp.git"
   },
   "type": "module",
-  "version": "1.20261214.0",
+  "version": "1.20261214.1",
   "engines": {
     "bun": ">=1.2.0"
   },
