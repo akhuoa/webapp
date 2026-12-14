@@ -506,6 +506,8 @@ const onSliderDoubleClick = (event: MouseEvent) => {
 /**
  * Our reset button, which looks like the one of InputScientificNumberWidget and, like it, is only shown when our value
  * is not our default value.
+ * Note: we explicitly reset our background colour, border and padding since we are a plain <button>, so we cannot rely
+ *       on a global button reset (e.g., when OpenCOR is embedded in a host app that doesn't have one).
  */
 
 .select-reset-button {
@@ -517,7 +519,10 @@ const onSliderDoubleClick = (event: MouseEvent) => {
   justify-content: center;
   width: 1.25rem;
   height: 1.25rem;
+  padding: 0;
+  border: none;
   border-radius: 4px;
+  background-color: transparent;
   color: var(--p-text-muted-color);
   font-size: 0.75rem;
   transform: translateY(-50%);
