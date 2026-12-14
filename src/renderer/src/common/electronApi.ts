@@ -37,6 +37,7 @@ interface ElectronApi {
   loadGitHubAccessToken: () => Promise<string | null>;
   loadSettings: () => Promise<Settings>;
   recentFilePathCanonicalised: (filePath: string, canonicalFilePath: string) => void;
+  removeRecentFile: (filePath: string) => void;
   rendererReady: () => Promise<void>;
   reopenRecentFile: (filePath: string) => void;
   resetAll: () => void;

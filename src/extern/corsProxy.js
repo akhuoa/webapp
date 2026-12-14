@@ -88,8 +88,8 @@ const extractContentKind = (url) => {
 };
 
 const isLibopencorUrl = (targetUrl) => {
-  // Check that the given URL is that of one of libOpenCOR's JavaScript or WebAssembly files on https://opencor.ws,
-  // i.e. the only such files that we return (see Note #3 at the top of this file).
+  // Check that the given URL is that of one of libOpenCOR's JavaScript or WebAssembly files on https://opencor.ws, i.e.
+  // the only such files that we return (see Note #3 at the top of this file).
   // Note: we ignore any query string since it is ignored when serving static files (and the app may add one when it
   //       retries, see attemptUrl() in src/renderer/src/common/initialisation.ts).
 
@@ -241,8 +241,8 @@ const readRest = async (reader, head) => {
 
 const replayStream = (bytes, reader, maxSize) => {
   // Return a stream that first outputs the given bytes (i.e. those we already read to check the content) and then the
-  // rest of the given reader's data, unless there is more data than the given number of bytes, in which case the
-  // stream errors.
+  // rest of the given reader's data, unless there is more data than the given number of bytes, in which case the stream
+  // errors.
 
   let size = bytes.length;
 

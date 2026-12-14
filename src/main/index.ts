@@ -49,6 +49,7 @@ import {
   MainWindow,
   normaliseCommandLine,
   recentFilePathCanonicalised,
+  removeRecentFile,
   reopenRecentFile,
   reportFatalErrorAndQuit,
   resetAll,
@@ -568,6 +569,9 @@ electron.app
             recentFilePathCanonicalised(filePath, canonicalFilePath);
           }
         );
+        electron.ipcMain.handle('remove-recent-file', (_event, filePath: string) => {
+          removeRecentFile(filePath);
+        });
         electron.ipcMain.handle('reopen-recent-file', (_event, filePath: string) => {
           reopenRecentFile(filePath);
         });

@@ -74,10 +74,11 @@ To release a new version of OpenCOR, update its version (`bun version:new`), com
 
 # Notes
 
-- OpenCOR does not, by default, work on [Ubuntu 24.04 LTS](https://en.wikipedia.org/wiki/Ubuntu_version_history#2404) and later (see [here](https://github.com/opencor/webapp/issues/68) for more information), although it can be made to work by running the following command:
-  ```bash
-  sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
-  ```
-- The [URI scheme](https://en.wikipedia.org/wiki/Uniform_Resource_Identifier#Syntax) works fine when using the `release`-based version of OpenCOR. When it comes to the `start`-based and `dev`-based versions, the URI scheme "works" as follows:
+- The [URI scheme](https://en.wikipedia.org/wiki/Uniform_Resource_Identifier#Syntax) (i.e. `opencor://`) works fine when using the `release`-based version of OpenCOR. When it comes to the `start`-based and `dev`-based versions, the URI scheme "works" as follows:
   - On [Windows](https://en.wikipedia.org/wiki/Microsoft_Windows) and [Linux](https://en.wikipedia.org/wiki/Linux), it just does not work; and
   - On [macOS](https://en.wikipedia.org/wiki/MacOS), it only works when OpenCOR is already running.
+- OpenCOR's Web app cannot handle `opencor://` links since a Web browser only lets a Web app handle a URI scheme that starts with `web+`. Instead, it handles `web+opencor://` links (e.g., `web+opencor://openAboutDialog`), but only when it is installed and only in a [Chromium](<https://en.wikipedia.org/wiki/Chromium_(web_browser)>)-based Web browser (e.g., [Google Chrome](https://en.wikipedia.org/wiki/Google_Chrome) or [Microsoft Edge](https://en.wikipedia.org/wiki/Microsoft_Edge)). The Web browser asks the user whether to allow it the first time that such a link is opened.
+- CellML (`.cellml`), SED-ML (`.sedml`), COMBINE archive (`.omex`), and CellDL (`.celldl`) files can be opened from the file explorer:
+  - **OpenCOR:** only when using the `release`-based version of OpenCOR (since the file associations are registered when OpenCOR gets installed) and, on [Linux](https://en.wikipedia.org/wiki/Linux), only if OpenCOR has been integrated with the desktop (e.g., using [AppImageLauncher](https://github.com/TheAssassin/AppImageLauncher)); and
+  - **OpenCOR's Web app:** only when it is installed and only in a [Chromium](<https://en.wikipedia.org/wiki/Chromium_(web_browser)>)-based Web browser, which asks the user whether to allow it the first time that a file is opened that way.
+- When installed, OpenCOR's Web app behaves like OpenCOR in that launching it again (e.g., from the file explorer or through a `web+opencor://` link) focuses its existing window rather than opening a new one. This also only works in a [Chromium](<https://en.wikipedia.org/wiki/Chromium_(web_browser)>)-based Web browser.

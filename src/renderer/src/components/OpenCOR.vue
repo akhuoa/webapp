@@ -30,11 +30,15 @@
         :hasSeveralFiles="hasSeveralFiles"
         :canSave="canSave"
         :canSaveAs="canSaveAs"
+        :folderRoots="folderRoots"
         :recentFilePaths="recentFilePaths"
         @about="onAboutMenu"
         @changelog="onChangelogMenu"
         @open="onOpenMenu"
         @openLocation="onOpenLocationMenu"
+        @grantFolderAccess="onGrantFolderAccessMenu"
+        @forgetFolder="onForgetFolderMenu"
+        @forgetAllFolders="onForgetAllFoldersMenu"
         @openSampleLorenz="onOpenSampleLorenzMenu"
         @reopen="onReopenMenu"
         @clearRecentFiles="onClearRecentFilesMenu"
@@ -74,6 +78,7 @@
         @openRecentFile="onStartScreenOpenRecentFile"
         @openLocation="onStartScreenOpenLocation"
         @openSampleLorenz="onStartScreenOpenSampleLorenz"
+        @removeRecentFile="onStartScreenRemoveRecentFile"
         @simulationData="emitSimulationData"
       />
       <BlockingMessageComponent class="app-blocking-message initialising-opencor-message" v-show="initialisingOpencorMessageVisible" message="Initialising OpenCOR..." :progress="initialisation.progress.value" />
@@ -108,6 +113,7 @@
         @ok="updateNotAvailableVisible = false"
       />
       <OpenLocationDialog v-model:visible="openLocationVisible"
+        :folderNames="folderNames"
         @openLocation="onOpenLocation"
         @close="openLocationVisible = false"
       />
@@ -158,6 +164,7 @@ import {
   ESCAPE_KEY_OVERLAYS,
   ESCAPE_KEY_TOOLTIPS,
   FULL_URI_SCHEME,
+  FULL_WEB_URI_SCHEME,
   LONG_DELAY,
   MAX_RECENT_FILES,
   SHORT_DELAY
@@ -173,10 +180,13 @@ import { settings } from '../common/settings';
 import * as version from '../common/version';
 import { useViewRegistry, ViewCategory } from '../common/viewRegistry';
 import * as vueCommon from '../common/vueCommon';
+import * as webAppFolders from '../common/webAppFolders';
+import * as webAppSession from '../common/webAppSession';
+import * as webAppStorage from '../common/webAppStorage';
 import ContentsComponent from '../components/ContentsComponent.vue';
 import { provideOpenCORContext } from '../components/OpenCORContext';
 import { provideOpenCORMessage } from '../components/OpenCORMessage';
-import { provideOpenCORToast, toastIssueDetail } from '../components/OpenCORToast';
+import { type OpenCORToastMessageOptions, provideOpenCORToast, toastIssueDetail } from '../components/OpenCORToast';
 import * as locApi from '../libopencor/locApi';
 
 import { provideDialogState } from './dialogs/BaseDialog.vue';
@@ -694,7 +704,7 @@ provideOpenCORContext({
 const toast = useToast();
 const toastId = vue.ref(`opencorToast${crtInstanceUid}`);
 
-const addToast = (options: Parameters<typeof toast.add>[0]) => {
+const addToast = (options: OpenCORToastMessageOptions) => {
   activateInstance();
 
   toast.add({ ...options, group: toastId.value, life: undefined });
@@ -813,6 +823,8 @@ vue.watch(
 
       if (isFullWebApp.value) {
         version.startCheck();
+
+        void startSession();
       }
     }
   },
@@ -925,13 +937,16 @@ const handleAction = (action: string): void => {
   } else if (isAction(actionName, 'openSettingsDialog')) {
     onSettingsMenu();
   } else {
-    // Note: the file paths are separated by an encoded "|", which may be in upper or lower case. We don't decode the
-    //       arguments first since the file paths may be URLs that contain other encoded characters, which must remain
-    //       encoded. This means that a URL may itself contain an encoded "|" (e.g., in its query), so we only consider
-    //       an encoded "|" to be a separator if it is followed by the start of a file path, i.e. a URL (with any
-    //       scheme, in any case, so that a URL that we cannot open still gets reported as such), an absolute path, or a
-    //       data URL (see zipDataFromDataUrl() in src/renderer/src/common/locCommon.ts). A relative path is not
-    //       supported.
+    // Note #1: the file paths are separated by an encoded "|", which may be in upper or lower case. We don't decode the
+    //          arguments first since the file paths may be URLs that contain other encoded characters, which must
+    //          remain encoded. This means that a URL may itself contain an encoded "|" (e.g., in its query), so we only
+    //          consider an encoded "|" to be a separator if it is followed by the start of a file path, i.e. a URL
+    //          (with any scheme, in any case, so that a URL that we cannot open still gets reported as such), an
+    //          absolute path, or a data URL (see zipDataFromDataUrl() in src/renderer/src/common/locCommon.ts). A
+    //          relative path is not supported.
+    // Note #2: unlike a URL, an absolute path has no reason to remain encoded, but it must be encoded if it contains a
+    //          space or a non-ASCII character (e.g., "/Users/John%20Smith/model.cellml"), so we decode it, unless it
+    //          contains a malformed percent-encoded sequence (e.g., "%E0"), in which case we keep it as it is.
 
     const isFilePathStart = (text: string): boolean => {
       return (
@@ -942,6 +957,18 @@ const handleAction = (action: string): void => {
       );
     };
 
+    const decodedFilePath = (filePath: string): string => {
+      if (!common.isAbsoluteFilePath(filePath)) {
+        return filePath;
+      }
+
+      try {
+        return decodeURIComponent(filePath);
+      } catch {
+        return filePath;
+      }
+    };
+
     const filePaths: string[] = [];
     let filePathStart = 0;
 
@@ -949,19 +976,19 @@ const handleAction = (action: string): void => {
       const separatorEnd = separator.index + separator[0].length;
 
       if (isFilePathStart(actionArguments.substring(separatorEnd))) {
-        filePaths.push(actionArguments.substring(filePathStart, separator.index));
+        filePaths.push(decodedFilePath(actionArguments.substring(filePathStart, separator.index)));
 
         filePathStart = separatorEnd;
       }
     }
 
-    filePaths.push(actionArguments.substring(filePathStart));
+    filePaths.push(decodedFilePath(actionArguments.substring(filePathStart)));
 
     if (
       (isAction(actionName, 'openFile') && filePaths.length === 1) ||
       (isAction(actionName, 'openFiles') && filePaths.length > 1)
     ) {
-      openFiles(filePaths);
+      void openFiles(filePaths);
     } else {
       addToast({
         severity: 'error',
@@ -1655,6 +1682,12 @@ const processFile = async (
     dataUrlFileName = `${common.DROPPED_FILE_PREFIX}${common.nextDroppedFileNumber()}/${fileFilePathOrFileContents.name}`;
   }
 
+  // Use the path of a file in a folder to which the user has granted access, if any (see setFileHandle()).
+
+  if (!dataUrlFileName && fileFilePathOrFileContents instanceof File) {
+    dataUrlFileName = folderFilePaths.get(fileFilePathOrFileContents) ?? '';
+  }
+
   // Check whether the file is already open or being opened and if so then select it.
   // Note #1: a file may be opened more than once at the same time (e.g., by dropping the same file twice or by
   //          selecting the same sample file twice). Since a file is only considered open once it has a file tab, we
@@ -1895,12 +1928,14 @@ const openProcessedFile = async (
     }
 
     if (fileInfo.file) {
-      await openFileInContents(
-        fileInfo.file,
-        fileInfo.canonicalFilePath,
-        wait,
-        fileFilePathOrFileContents instanceof File ? fileHandles.get(fileFilePathOrFileContents) : undefined
-      );
+      const fileHandle =
+        fileFilePathOrFileContents instanceof File ? fileHandles.get(fileFilePathOrFileContents) : undefined;
+
+      await openFileInContents(fileInfo.file, fileInfo.canonicalFilePath, wait, fileHandle);
+
+      if (fileHandle && contentsRef.value?.hasFile(fileInfo.filePath)) {
+        void offerFolderAccess(fileInfo.file, fileInfo.filePath, fileHandle);
+      }
 
       const source =
         fileInfo.dataUrlContents ??
@@ -1930,19 +1965,38 @@ const openFile = (fileFilePathOrFileContents: string | Uint8Array | File, dataUr
   void openProcessedFile(fileFilePathOrFileContents, processFile(fileFilePathOrFileContents, dataUrlFileName), false);
 };
 
-const openFiles = (filesFilePathsOrFileContents: (string | Uint8Array | File)[]): void => {
-  // Start processing all files in parallel but open their tabs in the original order.
+const openFiles = async (filesFilePathsOrFileContents: (string | Uint8Array | File)[]): Promise<void> => {
+  // Retrieve the files that are in the folders to which the user has granted access, if any (see folderFile()).
+  // Note: we are not called in response to a user activation (e.g., we may be called at startup to handle an action),
+  //       so we don't ask the user for permission to read those folders.
+
+  const filesToOpen: (string | Uint8Array | File)[] = [];
+
+  for (const fileFilePathOrFileContents of filesFilePathsOrFileContents) {
+    if (isFolderFilePath(fileFilePathOrFileContents)) {
+      const file = await folderFile(fileFilePathOrFileContents, false);
+
+      if (file) {
+        filesToOpen.push(file);
+      }
+    } else {
+      filesToOpen.push(fileFilePathOrFileContents);
+    }
+  }
+
+  // Start processing all files in parallel but open their tabs in the original order, and resolve once they have all
+  // been opened (or not).
   // Note: openProcessedFile() never rejects, so an issue with a file doesn't prevent the next files from being opened
   //       (and therefore from no longer being considered as being opened, see processFile()).
 
-  const processedFiles = filesFilePathsOrFileContents.map((fileFilePathOrFileContents) => {
+  const processedFiles = filesToOpen.map((fileFilePathOrFileContents) => {
     return {
       fileFilePathOrFileContents,
       fileInfoPromise: processFile(fileFilePathOrFileContents)
     };
   });
 
-  void processedFiles.reduce(async (previousFilesOpened, processedFile) => {
+  return processedFiles.reduce(async (previousFilesOpened, processedFile) => {
     await previousFilesOpened;
 
     await openProcessedFile(processedFile.fileFilePathOrFileContents, processedFile.fileInfoPromise, true);
@@ -1957,7 +2011,7 @@ const onChange = (event: Event): void => {
   const input = event.target as HTMLInputElement;
 
   if (input.files) {
-    openFiles(Array.from(input.files));
+    void openFiles(Array.from(input.files));
   }
 
   // Reset the input.
@@ -2080,6 +2134,178 @@ interface DataTransferItemWithFileSystemHandle {
 
 const fileHandles = new WeakMap<File, FileSystemFileHandle>();
 
+// Keep track of the file handle of the given file and, if the file is in a folder to which the user has granted access,
+// of its path in that folder (see webAppFolders.folderFilePath()), which is the path under which it gets opened (see
+// processFile()), so that its references (e.g., its imports, if it is a CellML file) can be resolved.
+
+const folderFilePaths = new WeakMap<File, string>();
+
+const setFileHandle = async (file: File, fileHandle: FileSystemFileHandle): Promise<void> => {
+  fileHandles.set(file, fileHandle);
+
+  const folderFilePath = await webAppFolders.folderFilePath(fileHandle);
+
+  if (folderFilePath) {
+    folderFilePaths.set(file, folderFilePath);
+  }
+};
+
+// Retrieve the file at the given path in the folders to which the user has granted access (e.g., "/models/model.omex",
+// see webAppFolders.ts), along with its file handle, so that it can be saved in place (see setFileHandle()), or report
+// an issue and return null if it cannot be retrieved.
+// Note: we can only ask the user for permission to read the folder in response to a user activation (e.g., a click, see
+//       webAppFolders.fileHandle()).
+
+const folderFile = async (filePath: string, requestPermission: boolean): Promise<File | null> => {
+  const fileHandle = await webAppFolders.fileHandle(filePath, requestPermission);
+
+  if (!fileHandle) {
+    reportFileIssue(
+      filePath,
+      'The file could not be accessed. Make sure that it is in a folder to which access has been granted (using "Grant Access..." in the "Folder Access" submenu of the File menu).'
+    );
+
+    return null;
+  }
+
+  try {
+    const file = await fileHandle.getFile();
+
+    await setFileHandle(file, fileHandle);
+
+    return file;
+  } catch (error: unknown) {
+    reportFileIssue(filePath, common.formatMessage(common.formatError(error)));
+
+    return null;
+  }
+};
+
+// Offer to give access to the folder that contains the files referenced by the given local file (e.g., the files
+// imported by a CellML file) if some of them could not be read, and to reopen the file once access has been given, so
+// that its references get resolved (see locCommon.file()).
+// Note #1: the file may be in one of our folders but we may no longer have permission to read it (e.g., after the Web
+//          browser has been restarted), in which case we offer to allow access to that folder again. Otherwise, we
+//          offer to grant access to a folder (e.g., the folder that contains the file or one of its parent folders).
+// Note #2: asking the user for access requires a user activation (e.g., a click, see webAppFolders.ts), hence we do it
+//          from the button of a toast.
+// Note #3: reopening the file means closing it (which asks the user whether to save it first, if it has been modified)
+//          and opening it again, possibly under another path (see setFileHandle()).
+// Note #4: the file may be in one of our folders, which we have permission to read, and the files that it references
+//          may all be in that folder too, in which case they simply don't exist, so there is nothing to offer (and
+//          libOpenCOR reports them as issues of the file anyway).
+
+const offerFolderAccess = async (
+  file: locApi.File,
+  filePath: string,
+  fileHandle: FileSystemFileHandle
+): Promise<void> => {
+  if (!webAppFolders.hasDirectoryPicker()) {
+    return;
+  }
+
+  const localReferences = file.unresolvedReferences().filter((reference: string) => !common.isUrl(reference));
+
+  if (!localReferences.length) {
+    return;
+  }
+
+  const folder = await webAppFolders.fileFolder(fileHandle);
+  const folderToAllow = folder && !(await common.hasFilePermission(folder.handle, 'read', false)) ? folder : null;
+
+  if (
+    folder &&
+    !folderToAllow &&
+    localReferences.every((reference: string) => webAppFolders.isFolderPath(reference, folder))
+  ) {
+    return;
+  }
+
+  const giveAccessAndReopen = async (): Promise<void> => {
+    let folderGiven: webAppFolders.WebAppFolder | null;
+
+    try {
+      folderGiven = folderToAllow
+        ? (await common.hasFilePermission(folderToAllow.handle, 'read'))
+          ? folderToAllow
+          : null
+        : await webAppFolders.grantFolderAccess();
+    } catch (error: unknown) {
+      console.warn('OpenCOR: failed to give access to a folder:', common.formatError(error));
+
+      return;
+    }
+
+    if (!folderGiven || !contentsRef.value?.hasFile(filePath)) {
+      return;
+    }
+
+    // Reopening the file only helps if the folder to which access was given contains it, since the references of the
+    // file are resolved relative to its path in that folder. So, if that is not the case, then we let the user know
+    // rather than reopen the file (access to that folder is, however, kept since the user granted it).
+
+    if (!(await webAppFolders.folderHasFile(folderGiven, fileHandle))) {
+      addToast({
+        severity: 'warn',
+        summary: 'Missing Referenced Files',
+        detail: toastIssueDetail(
+          filePath,
+          `Access was granted to the "${folderGiven.handle.name}" folder, but it doesn't contain this file, so the files that it references still cannot be read. Grant access to a folder that contains both this file and the files that it references.`
+        )
+      });
+
+      return;
+    }
+
+    if (!(await contentsRef.value?.closeFile(filePath))) {
+      return;
+    }
+
+    await openFileHandles([fileHandle]);
+
+    // Closing the file added it to our recent files under its old path, so remove it from there if the file got
+    // reopened under another path (see Note #3 above), since it would otherwise be listed twice.
+
+    const newFilePath = await webAppFolders.folderFilePath(fileHandle);
+
+    if (newFilePath && newFilePath !== filePath && contentsRef.value?.hasFile(newFilePath)) {
+      removeRecentFile(filePath);
+    }
+  };
+
+  addToast({
+    severity: 'warn',
+    summary: 'Missing Referenced Files',
+    detail: toastIssueDetail(
+      filePath,
+      folderToAllow
+        ? `Some of the files that it references could not be read. Allow access to the "${folderToAllow.handle.name}" folder to read them.`
+        : 'Some of the files that it references could not be read. Grant access to a folder that contains both this file and the files that it references to read them.'
+    ),
+    action: {
+      label: folderToAllow ? 'Allow Access' : 'Grant Folder Access...',
+      callback: () => {
+        void giveAccessAndReopen();
+      }
+    }
+  });
+};
+
+// Determine whether the given file path is that of a file in the folders to which the user has granted access, i.e. an
+// absolute file path in OpenCOR's Web app (see webAppFolders.folderFilePath()).
+// Note: we only keep track of our folders when using the whole of OpenCOR's Web app (see loadFolders()), so a file path
+//       cannot be that of a file in our folders otherwise (e.g., when OpenCOR is used as a library with an OMEX file).
+
+const isFolderFilePath = (
+  fileFilePathOrFileContents: string | Uint8Array | File
+): fileFilePathOrFileContents is string => {
+  return (
+    isFullWebApp.value &&
+    typeof fileFilePathOrFileContents === 'string' &&
+    common.isAbsoluteFilePath(fileFilePathOrFileContents)
+  );
+};
+
 const droppedFileHandle = (item: DataTransferItem): Promise<FileSystemFileHandle | null> => {
   const getAsFileSystemHandle = (item as unknown as DataTransferItemWithFileSystemHandle).getAsFileSystemHandle;
 
@@ -2126,14 +2352,14 @@ const onDrop = async (event: DragEvent): Promise<void> => {
       const fileHandle = await droppedFile.fileHandle;
 
       if (fileHandle) {
-        fileHandles.set(droppedFile.file, fileHandle);
+        await setFileHandle(droppedFile.file, fileHandle);
       }
 
       files.push(droppedFile.file);
     }
   }
 
-  openFiles(files);
+  void openFiles(files);
 };
 
 // Open.
@@ -2178,12 +2404,64 @@ trackCleanup(
   })
 );
 
-const onOpenMenu = (): void => {
+const onOpenMenu = async (): Promise<void> => {
   if (props.omex) {
     return;
   }
 
+  // Use the open file picker, if available, so that we get the handle of the selected file(s), otherwise fall back to
+  // our input element of type file.
+  // Note #1: the open file picker may fail (e.g., if OpenCOR's Web app is embedded in a cross-origin iframe), in which
+  //          case we also fall back to our input element of type file.
+  // Note #2: our input element of type file may not get to show its dialog if the open file picker failed after having
+  //          consumed the user activation, but there is nothing that we can do about it.
+
+  const showOpenFilePicker = (window as unknown as common.WindowWithOpenFilePicker).showOpenFilePicker;
+
+  if (!electronApi && showOpenFilePicker) {
+    let selectedFileHandles: FileSystemFileHandle[];
+
+    try {
+      selectedFileHandles = await showOpenFilePicker.call(window, { multiple: true });
+    } catch (error: unknown) {
+      if (error instanceof DOMException && error.name === 'AbortError') {
+        return;
+      }
+
+      console.warn('OpenCOR: failed to show the open file picker:', common.formatError(error));
+
+      filesRef.value?.click();
+
+      return;
+    }
+
+    void openFileHandles(selectedFileHandles);
+
+    return;
+  }
+
   filesRef.value?.click();
+};
+
+// Open the files with the given file handles, keeping track of their file handle so that they can be saved where they
+// are.
+
+const openFileHandles = async (fileHandlesToOpen: FileSystemFileHandle[]): Promise<void> => {
+  const files: File[] = [];
+
+  for (const fileHandle of fileHandlesToOpen) {
+    try {
+      const file = await fileHandle.getFile();
+
+      await setFileHandle(file, fileHandle);
+
+      files.push(file);
+    } catch (error: unknown) {
+      reportFileIssue(fileHandle.name, common.formatMessage(common.formatError(error)));
+    }
+  }
+
+  await openFiles(files);
 };
 
 // Open action, i.e. from our background (see BackgroundComponent.vue).
@@ -2194,7 +2472,7 @@ const onOpenAction = (): void => {
   if (electronApi) {
     electronApi.showOpenDialog();
   } else {
-    onOpenMenu();
+    void onOpenMenu();
   }
 };
 
@@ -2216,11 +2494,70 @@ const onOpenLocationMenu = (): void => {
   openLocationVisible.value = true;
 };
 
+// Folder access (for OpenCOR's Web app), so that the files in a folder can be read (see webAppFolders.ts).
+// Note: we keep track of our folders, so that our main menu can list them and our open location dialog can tell whether
+//       a path may be that of a file in one of them, i.e. whether it contains the root or the name of one of them (see
+//       OpenLocationDialog.vue).
+
+const folders = vue.shallowRef<webAppFolders.WebAppFolder[]>([]);
+const folderRoots = vue.computed<string[]>(() => folders.value.map((folder) => folder.root));
+const folderNames = vue.computed<string[]>(() => folders.value.flatMap((folder) => [folder.root, folder.handle.name]));
+
+const loadFolders = async (): Promise<void> => {
+  folders.value = await webAppFolders.folders();
+};
+
+if (!electronApi && isFullWebApp.value) {
+  void loadFolders();
+
+  trackCleanup(
+    webAppFolders.onChange(() => {
+      void loadFolders();
+    })
+  );
+}
+
+const onGrantFolderAccessMenu = async (): Promise<void> => {
+  const folder = await webAppFolders.grantFolderAccess();
+
+  if (folder) {
+    addToast({
+      severity: 'info',
+      summary: 'Folder Access Granted',
+      detail: `OpenCOR's Web app can now read the files in the "${folder.handle.name}" folder.`
+    });
+  }
+};
+
+// Note: the files that are open keep the path under which they were opened, even if they are in a folder that gets
+//       forgotten.
+
+const onForgetFolderMenu = (root: string): void => {
+  void webAppFolders.forgetFolder(root);
+};
+
+const onForgetAllFoldersMenu = (): void => {
+  void webAppFolders.forgetAllFolders();
+};
+
 const onOpenLocation = (url: string): void => {
-  // Note: no matter whether this is OpenCOR or OpenCOR's Web app, we always retrieve the file contents of a remote
-  //       file. We could, in OpenCOR, rely on libOpenCOR to retrieve it for us, but this would block the UI. To
-  //       retrieve the file here means that it is done asynchronously, which in turn means that the UI is not blocked
-  //       and that we can show a spinning wheel to indicate that something is happening.
+  // Note #1: no matter whether this is OpenCOR or OpenCOR's Web app, we always retrieve the file contents of a remote
+  //          file. We could, in OpenCOR, rely on libOpenCOR to retrieve it for us, but this would block the UI. To
+  //          retrieve the file here means that it is done asynchronously, which in turn means that the UI is not
+  //          blocked and that we can show a spinning wheel to indicate that something is happening.
+  // Note #2: in OpenCOR's Web app, a local file is in a folder to which the user has granted access (see
+  //          OpenLocationDialog.vue). We are called in response to a user activation (i.e. a click or a key press), so
+  //          we can ask the user for permission to read that folder, if needed.
+
+  if (isFolderFilePath(url)) {
+    void folderFile(url, true).then((file: File | null) => {
+      if (file) {
+        openFile(file);
+      }
+    });
+
+    return;
+  }
 
   openFile(url);
 };
@@ -2256,6 +2593,7 @@ const onOpenSampleLorenzMenu = (): void => {
 interface RecentFile {
   filePath: string;
   source: string | File | FileSystemFileHandle | Uint8Array;
+  closedAt: number;
 }
 
 interface ClosedInMemoryFile {
@@ -2267,14 +2605,94 @@ const openedFiles = new Map<string, File | Uint8Array>();
 const closedInMemoryFiles = new Map<string, ClosedInMemoryFile>();
 // Note: keyed by the canonical path of the file since that is what our main process refers to it by. It only lists up
 //       to MAX_RECENT_FILES files, so we never need to keep more than that.
-const recentFiles = vue.shallowRef<RecentFile[]>([]);
+
+// Keep track of our recent files between sessions of OpenCOR's Web app.
+// Note #1: only a recent file that is a remote file (i.e. a URL) or a local file with a file handle can be stored, so a
+//          recent file that only exists in memory is still only kept for the current session (see Note #2 about
+//          reopening a file above).
+// Note #2: unlike OpenCOR, which can only have one instance, OpenCOR's Web app can have several instances (e.g., in
+//          different tabs), which all share our stored recent files. So, we never overwrite them, but update them (see
+//          webAppStorage.update()), and we reload them whenever they get updated by any instance, including this one
+//          (see webAppStorage.onChange()).
+// Note #3: our recent files are our session recent files and our stored recent files, listed from the most recently
+//          closed one, so that both kinds of recent files are listed as if they were one.
+// Note #4: if our stored recent files cannot be updated (e.g., if IndexedDB is not available), then we still update
+//          them in memory, so that they are at least kept for the current session.
+
+const RECENT_FILES_STORAGE_KEY = 'recentFiles';
+
+interface StoredRecentFile extends RecentFile {
+  source: string | FileSystemFileHandle;
+}
+
+const isStorableSource = (source: unknown): source is string | FileSystemFileHandle => {
+  return (
+    typeof source === 'string' ||
+    (typeof FileSystemFileHandle !== 'undefined' && source instanceof FileSystemFileHandle)
+  );
+};
+
+const isStoredRecentFile = (value: unknown): value is StoredRecentFile => {
+  return (
+    common.isObject(value) &&
+    typeof value.filePath === 'string' &&
+    isStorableSource(value.source) &&
+    typeof value.closedAt === 'number'
+  );
+};
+
+const storedRecentFilesFrom = (value: unknown): StoredRecentFile[] => {
+  return Array.isArray(value) ? value.filter(isStoredRecentFile).slice(0, MAX_RECENT_FILES) : [];
+};
+
+const sessionRecentFiles = vue.shallowRef<RecentFile[]>([]);
+const storedRecentFiles = vue.shallowRef<StoredRecentFile[]>([]);
+const recentFiles = vue.computed<RecentFile[]>(() => {
+  const res: RecentFile[] = [];
+
+  for (const recentFile of [...sessionRecentFiles.value, ...storedRecentFiles.value].sort(
+    (recentFile1, recentFile2) => recentFile2.closedAt - recentFile1.closedAt
+  )) {
+    if (!res.some((existingRecentFile) => existingRecentFile.filePath === recentFile.filePath)) {
+      res.push(recentFile);
+    }
+  }
+
+  return res.slice(0, MAX_RECENT_FILES);
+});
 const recentFilePaths = vue.computed<string[]>(() => {
   return recentFiles.value.map((recentFile) => recentFile.filePath);
 });
 
+const loadStoredRecentFiles = async (): Promise<void> => {
+  storedRecentFiles.value = storedRecentFilesFrom(await webAppStorage.load(RECENT_FILES_STORAGE_KEY));
+};
+
+const updateStoredRecentFiles = (updater: (recentFiles: StoredRecentFile[]) => StoredRecentFile[]): void => {
+  void webAppStorage
+    .update(RECENT_FILES_STORAGE_KEY, (oldValue: unknown) => updater(storedRecentFilesFrom(oldValue)))
+    .then((newStoredRecentFiles: StoredRecentFile[] | null) => {
+      storedRecentFiles.value = newStoredRecentFiles ?? updater(storedRecentFiles.value);
+    });
+};
+
+if (!electronApi && isFullWebApp.value) {
+  void loadStoredRecentFiles();
+
+  trackCleanup(
+    webAppStorage.onChange(RECENT_FILES_STORAGE_KEY, () => {
+      void loadStoredRecentFiles();
+    })
+  );
+}
+
 const removeRecentFile = (filePath: string): void => {
-  if (recentFilePaths.value.includes(filePath)) {
-    recentFiles.value = recentFiles.value.filter((recentFile) => recentFile.filePath !== filePath);
+  if (sessionRecentFiles.value.some((recentFile) => recentFile.filePath === filePath)) {
+    sessionRecentFiles.value = sessionRecentFiles.value.filter((recentFile) => recentFile.filePath !== filePath);
+  }
+
+  if (storedRecentFiles.value.some((recentFile) => recentFile.filePath === filePath)) {
+    updateStoredRecentFiles((recentFiles) => recentFiles.filter((recentFile) => recentFile.filePath !== filePath));
   }
 };
 
@@ -2322,10 +2740,21 @@ const addRecentFile = (filePath: string, fileHandle?: FileSystemFileHandle): voi
     return;
   }
 
-  recentFiles.value = [
-    { filePath, source },
-    ...recentFiles.value.filter((recentFile) => recentFile.filePath !== filePath)
-  ].slice(0, MAX_RECENT_FILES);
+  const recentFile: RecentFile = { filePath, source, closedAt: Date.now() };
+  const isNotRecentFile = (otherRecentFile: RecentFile): boolean => otherRecentFile.filePath !== filePath;
+
+  if (isStoredRecentFile(recentFile)) {
+    sessionRecentFiles.value = sessionRecentFiles.value.filter(isNotRecentFile);
+
+    updateStoredRecentFiles((recentFiles) =>
+      [recentFile, ...recentFiles.filter(isNotRecentFile)].slice(0, MAX_RECENT_FILES)
+    );
+  } else {
+    sessionRecentFiles.value = [recentFile, ...sessionRecentFiles.value.filter(isNotRecentFile)].slice(
+      0,
+      MAX_RECENT_FILES
+    );
+  }
 };
 
 const onReopenMenu = async (filePath: string): Promise<void> => {
@@ -2333,6 +2762,25 @@ const onReopenMenu = async (filePath: string): Promise<void> => {
 
   if (!recentFile) {
     return;
+  }
+
+  // Make sure that we can read a local file that has a file handle.
+  // Note #1: this is needed for a file handle that was stored in a previous session (see RECENT_FILES_STORAGE_KEY), in
+  //          which case the Web browser asks the user whether we can read the file. If the user refuses, then we keep
+  //          the file in our recent files, so that the user can try again later.
+  // Note #2: asking for permission may fail (e.g., without a user activation), in which case we report the issue and
+  //          also keep the file in our recent files.
+
+  if (typeof FileSystemFileHandle !== 'undefined' && recentFile.source instanceof FileSystemFileHandle) {
+    try {
+      if (!(await common.hasFilePermission(recentFile.source, 'read'))) {
+        return;
+      }
+    } catch (error: unknown) {
+      reportFileIssue(filePath, common.formatMessage(common.formatError(error)));
+
+      return;
+    }
   }
 
   removeRecentFile(filePath);
@@ -2362,7 +2810,7 @@ const onReopenMenu = async (filePath: string): Promise<void> => {
     return;
   }
 
-  fileHandles.set(file, recentFile.source);
+  await setFileHandle(file, recentFile.source);
 
   openFile(file);
 };
@@ -2377,8 +2825,113 @@ trackCleanup(
 );
 
 const onClearRecentFilesMenu = (): void => {
-  recentFiles.value = [];
+  sessionRecentFiles.value = [];
+
+  updateStoredRecentFiles(() => []);
 };
+
+// Session of OpenCOR's Web app, i.e. the files that are open and the file that is selected (see webAppSession.ts).
+// Note #1: we only start keeping track of our session once we are initialised, since this is when files can be opened,
+//          and once it has been restored (see restoreSession()).
+// Note #2: only a file that is a remote file (i.e. a URL) or a local file with a file handle can be part of our
+//          session, and if the selected file cannot be part of it, then the first file that can be part of it is
+//          selected instead, like in OpenCOR (see currentFilesToReopen() in MainWindow.ts).
+
+let sessionStarted = false;
+
+const updateSession = (): void => {
+  if (!sessionStarted || !contentsRef.value) {
+    return;
+  }
+
+  const files: webAppSession.WebAppSessionFile[] = [];
+
+  for (const openedFile of contentsRef.value.openedFiles) {
+    const source = openedFile.fileHandle ?? (common.isUrl(openedFile.filePath) ? openedFile.filePath : null);
+
+    if (source) {
+      files.push({ filePath: openedFile.filePath, source });
+    }
+  }
+
+  const selectedFilePath = contentsRef.value.selectedFilePath;
+
+  webAppSession.update(
+    files,
+    files.some((file) => file.filePath === selectedFilePath) ? selectedFilePath : (files[0]?.filePath ?? '')
+  );
+};
+
+// Restore the given session, i.e. reopen its files and reselect its selected file.
+// Note #1: we can't ask the user for permission to read a local file since there is no user activation at startup (see
+//          common.hasFilePermission()). So, we only reopen a local file if we still have permission to read it (e.g.,
+//          if the user allowed it on every visit), otherwise we add it to our recent files, so that the user can reopen
+//          it (and grant us permission to read it) from there.
+// Note #2: a local file that cannot be read anymore (e.g., if it has been moved or deleted) is reported as an issue,
+//          like in OpenCOR.
+
+const restoreSession = async (session: webAppSession.WebAppSession): Promise<void> => {
+  const files: (string | File)[] = [];
+  const unreadableFiles: StoredRecentFile[] = [];
+
+  for (const sessionFile of session.files) {
+    if (typeof sessionFile.source === 'string') {
+      files.push(sessionFile.source);
+
+      continue;
+    }
+
+    try {
+      if (!(await common.hasFilePermission(sessionFile.source, 'read', false))) {
+        unreadableFiles.push({ filePath: sessionFile.filePath, source: sessionFile.source, closedAt: Date.now() });
+
+        continue;
+      }
+
+      const file = await sessionFile.source.getFile();
+
+      await setFileHandle(file, sessionFile.source);
+
+      files.push(file);
+    } catch (error: unknown) {
+      reportFileIssue(sessionFile.filePath, common.formatMessage(common.formatError(error)));
+    }
+  }
+
+  if (unreadableFiles.length) {
+    const unreadableFilePaths = unreadableFiles.map((unreadableFile) => unreadableFile.filePath);
+
+    updateStoredRecentFiles((recentFiles) =>
+      [
+        ...unreadableFiles,
+        ...recentFiles.filter((recentFile) => !unreadableFilePaths.includes(recentFile.filePath))
+      ].slice(0, MAX_RECENT_FILES)
+    );
+  }
+
+  await openFiles(files);
+
+  await contentsRef.value?.selectFile(session.selectedFilePath);
+};
+
+const startSession = async (): Promise<void> => {
+  const session = await webAppSession.start();
+
+  if (session) {
+    await restoreSession(session);
+  }
+
+  sessionStarted = true;
+
+  updateSession();
+};
+
+vue.watch(
+  () => [contentsRef.value?.openedFiles, contentsRef.value?.selectedFilePath],
+  () => {
+    updateSession();
+  }
+);
 
 // Recent files, as listed on our start screen (see BackgroundComponent.vue).
 // Note: in OpenCOR, our recent files are kept by our main process, which lets us know about them (see
@@ -2406,6 +2959,19 @@ const onOpenRecentFileAction = (filePath: string): void => {
   }
 };
 
+// Note: in OpenCOR, our main process removes the recent file itself, but we must also release the contents that we kept
+//       for it if it only existed in memory (see addRecentFile()).
+
+const onRemoveRecentFileAction = (filePath: string): void => {
+  if (electronApi) {
+    closedInMemoryFiles.delete(filePath);
+
+    electronApi.removeRecentFile(filePath);
+  } else {
+    removeRecentFile(filePath);
+  }
+};
+
 // Actions of our start screen (see BackgroundComponent.vue).
 // Note: unlike our main menu, our start screen is not disabled while our UI is not enabled, and our contents are only
 //       inert while our UI is blocked and no dialog is shown (see updateInertElements()), so its actions may still get
@@ -2423,6 +2989,7 @@ const onStartScreenOpen = startScreenAction(onOpenAction);
 const onStartScreenOpenRecentFile = startScreenAction(onOpenRecentFileAction);
 const onStartScreenOpenLocation = startScreenAction(onOpenLocationMenu);
 const onStartScreenOpenSampleLorenz = startScreenAction(onOpenSampleLorenzMenu);
+const onStartScreenRemoveRecentFile = startScreenAction(onRemoveRecentFileAction);
 
 // Save.
 
@@ -2642,6 +3209,114 @@ vue.onBeforeUnmount(() => {
   }
 });
 
+// Retrieve the action, if any, from the given URL.
+// Note #1: we also include the hash since it is used to pass a model that is encoded as a data URL.
+// Note #2: OpenCOR's Web app can't handle opencor:// links (the Web browser only lets a Web app handle a custom scheme
+//          that starts with "web+"), but it can handle web+opencor:// links, if installed (see protocol_handlers in
+//          manifest.webmanifest). In that case, the Web browser passes us the whole link, but encoded (including its
+//          hash, if any), so we decode it (once, so that its arguments remain encoded, as for an opencor:// link).
+
+const urlAction = (url: { search: string; hash: string }): string | null => {
+  if (url.search.startsWith(`?${FULL_URI_SCHEME}`)) {
+    return `${url.search.substring(1)}${url.hash}`.slice(FULL_URI_SCHEME.length);
+  }
+
+  let decodedSearch: string;
+
+  try {
+    decodedSearch = decodeURIComponent(url.search.substring(1));
+  } catch {
+    return null;
+  }
+
+  if (!decodedSearch.toLowerCase().startsWith(FULL_WEB_URI_SCHEME)) {
+    return null;
+  }
+
+  return `${decodedSearch}${url.hash}`.slice(FULL_WEB_URI_SCHEME.length);
+};
+
+// Handle OpenCOR's Web app being launched again while it is already running, if it is installed (see launch_handler in
+// manifest.webmanifest), in which case the Web browser focuses our window rather than opening a new one, like when
+// trying to start a second instance of OpenCOR.
+// Note #1: our launch queue consumer also gets called for the launch that opened our window, but the action of that
+//          launch, if any, is that of our URL, which we already handle (see below). So, we skip it.
+// Note #2: our launch queue consumer doesn't get called for the launch that opened our window if it was opened in a tab
+//          (rather than as an installed Web app), so we also forget about that action once we have handled it. Our
+//          launch queue consumer gets called straight away, while the action of our URL only gets handled once we are
+//          initialised, so the action of the launch that opened our window cannot get handled twice.
+// Note #3: we may be launched again before being initialised, in which case we wait for our initialisation to be done
+//          before handling the launch (see below).
+// Note #4: we may be launched with some files to open (i.e. the files that were opened with OpenCOR's Web app from the
+//          file explorer, see file_handlers in manifest.webmanifest), including when we are first launched, in which
+//          case we open them with their file handle, so that they can be saved where they are.
+
+let initialLaunchAction: string | null = !electronApi && isFullWebApp.value ? urlAction(window.location) : null;
+
+const whenInitialised = (callback: () => void): void => {
+  if (!initialisingOpencorMessageVisible.value) {
+    callback();
+
+    return;
+  }
+
+  const stopWatching = vue.watch(initialisingOpencorMessageVisible, (newInitialisingOpencorMessageVisible: boolean) => {
+    if (!newInitialisingOpencorMessageVisible) {
+      stopWatching();
+
+      callback();
+    }
+  });
+
+  trackCleanup(stopWatching);
+};
+
+const launchQueue = (window as unknown as common.WindowWithLaunchQueue).launchQueue;
+
+if (!electronApi && isFullWebApp.value && launchQueue) {
+  const launchAction = (launchParams: common.WebAppLaunchParams): string | null => {
+    try {
+      return launchParams.targetURL ? urlAction(new URL(launchParams.targetURL)) : null;
+    } catch (error: unknown) {
+      console.warn('OpenCOR: failed to parse the URL of a launch:', common.formatError(error));
+
+      return null;
+    }
+  };
+
+  launchQueue.setConsumer((launchParams: common.WebAppLaunchParams) => {
+    const launchFileHandles = (launchParams.files ?? []).filter(
+      (fileHandle: FileSystemHandle): fileHandle is FileSystemFileHandle => fileHandle.kind === 'file'
+    );
+
+    if (launchFileHandles.length) {
+      whenInitialised(() => {
+        handleExternalRequest(() => {
+          void openFileHandles(launchFileHandles);
+        });
+      });
+    }
+
+    const action = launchAction(launchParams);
+
+    if (action === null) {
+      return;
+    }
+
+    if (action === initialLaunchAction) {
+      initialLaunchAction = null;
+
+      return;
+    }
+
+    whenInitialised(() => {
+      handleExternalRequest(() => {
+        handleAction(action);
+      });
+    });
+  });
+}
+
 // If an OMEX file is provided then open it (and then the Simulation Experiment view will be shown in isolation) or
 // carry on as normal (i.e. the whole OpenCOR UI will be shown).
 
@@ -2675,21 +3350,16 @@ if (props.omex) {
             //       "?utm_source=..." added by the site that linked to us, or the query string of the page in which we
             //       are embedded) is none of our business, so we leave it (and the URL) alone.
 
-            if (!newInitialisingOpencorMessageVisible && window.location.search.startsWith(`?${FULL_URI_SCHEME}`)) {
-              // Retrieve the action from the URL.
-              // Note: we also include the hash since it is used to pass a model that is encoded as a data URL.
+            const action = newInitialisingOpencorMessageVisible ? null : urlAction(window.location);
 
-              let action = window.location.search.substring(1);
-
-              if (window.location.hash) {
-                action += window.location.hash;
-              }
-
+            if (action !== null) {
               // Ensure that the URL is cleaned up.
 
               window.history.replaceState({}, document.title, window.location.pathname);
 
-              handleAction(action.slice(FULL_URI_SCHEME.length));
+              initialLaunchAction = null;
+
+              handleAction(action);
             }
           })
         );

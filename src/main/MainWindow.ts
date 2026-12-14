@@ -384,6 +384,14 @@ const removeRecentFilePath = (filePath: string): boolean => {
   return res;
 };
 
+// Remove the given recent file, as asked by our renderer (see onRemoveRecentFileAction() in OpenCOR.vue).
+
+export const removeRecentFile = (filePath: string): void => {
+  if (removeRecentFilePath(filePath)) {
+    recentFilePathsUpdated();
+  }
+};
+
 export const clearRecentFiles = (): void => {
   recentFilePaths = [];
 

@@ -13,6 +13,34 @@ a {
   color: #10b981;
 }
 
+/* Our notes are laid out as in our codebase, i.e. with the text of a note aligned with that of the other notes. */
+
+.notes {
+  column-gap: 0.25em;
+  display: grid;
+  grid-template-columns: max-content 1fr;
+  margin: 1em 0;
+}
+
+table {
+  border-collapse: collapse;
+}
+
+th,
+td {
+  border: 1px solid #e2e8f0; /* Light version of --p-content-border-color. */
+  padding: 0.25rem 0.5rem;
+  text-align: left;
+  vertical-align: top;
+}
+
+th {
+  background-color: #f1f5f9; /* Light version of --p-content-hover-background. */
+  font-weight: 600;
+}
+
+/* Our dark theme, which must come last so that it overrides our light theme. */
+
 @media (prefers-color-scheme: dark) {
   body {
     background-color: #18181b; /* Dark version of --p-content-background. */
@@ -22,8 +50,13 @@ a {
   a {
     color: #34d399;
   }
-}
 
-td:last-child {
-  padding-left: 1rem;
+  th,
+  td {
+    border-color: #3f3f46; /* Dark version of --p-content-border-color. */
+  }
+
+  th {
+    background-color: #27272a; /* Dark version of --p-content-hover-background. */
+  }
 }
