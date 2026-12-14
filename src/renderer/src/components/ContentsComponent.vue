@@ -1455,45 +1455,79 @@ const saveFileTo = async (
   //          only retrieved when Vue lets us know that the element has been unmounted, i.e. once our file tab has been
   //          renamed. So, the reference for the old path would never be removed (and its element would never stop being
   //          observed by our file tab bar resize observer), hence we remove it (and stop observing it) ourselves.
+  // Note #5: in OpenCOR's Web app, we must resolve the references of the saved file ourselves (e.g., its imports, if it
+  //          is a CellML file, see locCommon.file()), which means awaiting. So, once its references have been resolved,
+  //          we check again whether our file has been edited (and whether our file tab can still be renamed) and, if
+  //          so, start again with a new saved file. The saved file has a file handle, i.e. it is a local file, so its
+  //          references may be local files (see locCommon.resolveReferences()).
 
   let newContents = contents;
-
-  try {
-    for (let editor = fileEditor(fileTab); editor?.editedSince(newContents); editor = fileEditor(fileTab)) {
-      newContents = await editor.contents();
-    }
-  } catch (error: unknown) {
-    reportRenameIssue(fileTab, newFilePath, error);
-
-    return 'notSaved';
-  }
-
-  // Our file tab may have been closed while we were retrieving the latest contents of our file (see above).
-
-  if (!fileTabs.value.includes(fileTab)) {
-    return 'saved';
-  }
-
-  // Another file tab may have been opened for the saved file since we checked (see above), e.g., the user may have
-  // opened it or saved another file under its name, in which case we cannot rename our file tab (since a file can only
-  // have one file tab).
-
-  const destinationFileTab = findFileTab(newFilePath);
-
-  if (destinationFileTab && destinationFileTab !== fileTab) {
-    reportRenameIssue(fileTab, newFilePath, new Error('the file is already open in another file tab'));
-
-    return 'notSaved';
-  }
-
   let newFile: locApi.File;
 
-  try {
-    newFile = new locApi.File(newFilePath, newContents);
-  } catch (error: unknown) {
-    reportRenameIssue(fileTab, newFilePath, error);
+  for (;;) {
+    try {
+      for (let editor = fileEditor(fileTab); editor?.editedSince(newContents); editor = fileEditor(fileTab)) {
+        newContents = await editor.contents();
+      }
+    } catch (error: unknown) {
+      reportRenameIssue(fileTab, newFilePath, error);
 
-    return 'notSaved';
+      return 'notSaved';
+    }
+
+    // Our file tab may have been closed while we were retrieving the latest contents of our file (see above).
+
+    if (!fileTabs.value.includes(fileTab)) {
+      return 'saved';
+    }
+
+    // Another file tab may have been opened for the saved file since we checked (see above), e.g., the user may have
+    // opened it or saved another file under its name, in which case we cannot rename our file tab (since a file can
+    // only have one file tab). This must be checked before creating the saved file since libOpenCOR would otherwise
+    // give us the file of that other file tab.
+
+    const destinationFileTab = findFileTab(newFilePath);
+
+    if (destinationFileTab && destinationFileTab !== fileTab) {
+      reportRenameIssue(fileTab, newFilePath, new Error('the file is already open in another file tab'));
+
+      return 'notSaved';
+    }
+
+    try {
+      newFile = new locApi.File(newFilePath, newContents);
+    } catch (error: unknown) {
+      reportRenameIssue(fileTab, newFilePath, error);
+
+      return 'notSaved';
+    }
+
+    if (electronApi) {
+      break;
+    }
+
+    try {
+      await locCommon.resolveReferences(newFile, !!newFileHandle);
+    } catch (error: unknown) {
+      newFile.release();
+
+      reportRenameIssue(fileTab, newFilePath, error);
+
+      return 'notSaved';
+    }
+
+    // Start again if our file was edited, our file tab was closed, or another file tab was opened for the saved file
+    // while we were resolving the references of the saved file (see Note #5 above).
+
+    if (
+      !fileEditor(fileTab)?.editedSince(newContents) &&
+      fileTabs.value.includes(fileTab) &&
+      !findFileTab(newFilePath)
+    ) {
+      break;
+    }
+
+    newFile.release();
   }
 
   if (!sameContents(newContents, contents)) {

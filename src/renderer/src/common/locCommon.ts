@@ -298,12 +298,27 @@ const referencedFileContents = async (
   }
 };
 
+// Resolve the references of the given file in OpenCOR's Web app (e.g., the imports of a CellML file or the model
+// sources of a SED-ML file), which OpenCOR resolves itself (see locApi.File.resolveReferences()).
+// Note: only a local file (i.e. a file that the user opened from their computer) can reference a local file (i.e. a
+//       file in a folder to which the user has granted access). Indeed, any other file (e.g., a remote file or a file
+//       opened using a data URL) may come from anyone (e.g., through a link), so it must not be able to read the user's
+//       files, even if they would never leave the Web browser.
+
+export const resolveReferences = async (
+  file: locApi.File,
+  localFileAllowed: boolean,
+  signal?: AbortSignal
+): Promise<void> => {
+  if (!electronApi) {
+    await file.resolveReferences((path: string) => referencedFileContents(path, localFileAllowed, signal));
+  }
+};
+
 // Retrieve a file and, in OpenCOR's Web app, resolve its references (e.g., the imports of a CellML file or the model
 // sources of a SED-ML file), which OpenCOR resolves itself (see locApi.File.resolveReferences()).
-// Note #1: only a local file (i.e. a file that the user opened from their computer) can reference a local file (i.e. a
-//          file in a folder to which the user has granted access). Indeed, any other file (e.g., a remote file or a
-//          file opened using a data URL) may come from anyone (e.g., through a link), so it must not be able to read
-//          the user's files, even if they would never leave the Web browser.
+// Note #1: the file is a local file (see resolveReferences()) if it is a File object, i.e. if the user opened it from
+//          their computer.
 // Note #2: if something goes wrong while resolving the references of the file (e.g., if the given signal gets
 //          aborted), then we must release the file since we are going to throw, i.e. the caller won't be able to
 //          release it.
@@ -316,16 +331,12 @@ export const file = async (
 ): Promise<locApi.File> => {
   const res = await unresolvedFile(fileFilePathOrFileContents, dataUrlFileName, dataUrlCounter, signal);
 
-  if (!electronApi) {
-    const localFileAllowed = fileFilePathOrFileContents instanceof File;
+  try {
+    await resolveReferences(res, fileFilePathOrFileContents instanceof File, signal);
+  } catch (error: unknown) {
+    res.release();
 
-    try {
-      await res.resolveReferences((path: string) => referencedFileContents(path, localFileAllowed, signal));
-    } catch (error: unknown) {
-      res.release();
-
-      throw error;
-    }
+    throw error;
   }
 
   return res;
