@@ -201,6 +201,8 @@
                        scrolls.
               Note #2: our plots are stacked, so they all share the same legend position (see plotsLegendPosition), so
                        that moving the legend of one of them moves those of the others, keeping their legends lined up.
+                       Similarly, they all share whether their legend is shown (see plotsShowLegend), so that hiding the
+                       legend of one of them hides those of the others, keeping their plotting areas lined up.
               -->
               <div class="flex flex-col grow gap-2 min-h-0 overflow-y-auto" :class="{ 'invisible pointer-events-none': simulationIssues.length }">
                 <GraphPanelWidget
@@ -210,6 +212,7 @@
                   :xAxisAlign="plotsXAxisAlignGroup"
                   :xAxisSync="linkedAxisSyncGroup(plotsXAxisSyncGroups[index])"
                   :yAxisSync="linkedAxisSyncGroup(plotsYAxisSyncGroups[index])"
+                  v-model:showLegend="plotsShowLegend"
                   v-model:legendPosition="plotsLegendPosition"
                   :contextMenuItems="plotContextMenuItemsCallback(index)"
                   :data="compData[index] || { traces: [] }"
@@ -697,6 +700,14 @@ const plotsXAxisAlignGroup = Symbol('plotsXAxisAlignGroup');
 //          it is not saved, just like in our Standard view, since it is a viewing preference rather than a setting.
 
 const plotsLegendPosition = vue.ref<PlotLegendPosition>();
+
+// Whether the legend of our plots is shown, which they all share for the same reason as their legend position (see
+// plotsLegendPosition), i.e. so that hiding the legend of one of our plots doesn't leave its plotting area out of line
+// with those of our other plots.
+// Note: just like our legend position, whether our legend is shown is deliberately kept when our settings get changed,
+//       but it is not saved since it is a viewing preference rather than a setting.
+
+const plotsShowLegend = vue.ref<boolean>(true);
 
 // The groups of plots whose X (or Y) axes are to be linked (i.e. synchronised), i.e. our plots that share the same X
 // (or Y) values, so that zooming or panning one of them along that axis does the same to the others. For example, our
