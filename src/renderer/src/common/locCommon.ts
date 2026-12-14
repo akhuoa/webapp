@@ -272,12 +272,17 @@ const unresolvedFile = (
 
 // Retrieve the contents of a file referenced by another one (e.g., a CellML file imported by another one), returning
 // null if it cannot be retrieved.
-// Note: OpenCOR's Web app has no access to the file system, so a local file can only be retrieved if it is in a folder
-//       to which the user has granted access (see webAppFolders.ts).
+// Note #1: OpenCOR's Web app has no access to the file system, so a local file can only be retrieved if it is in a
+//          folder to which the user has granted access (see webAppFolders.ts).
+// Note #2: a local file is only retrieved if requested (see file()).
 
-const referencedFileContents = async (path: string, signal?: AbortSignal): Promise<Uint8Array | null> => {
+const referencedFileContents = async (
+  path: string,
+  localFileAllowed: boolean,
+  signal?: AbortSignal
+): Promise<Uint8Array | null> => {
   if (!common.isUrl(path)) {
-    return webAppFolders.fileContents(path);
+    return localFileAllowed ? webAppFolders.fileContents(path) : null;
   }
 
   try {
@@ -295,8 +300,13 @@ const referencedFileContents = async (path: string, signal?: AbortSignal): Promi
 
 // Retrieve a file and, in OpenCOR's Web app, resolve its references (e.g., the imports of a CellML file or the model
 // sources of a SED-ML file), which OpenCOR resolves itself (see locApi.File.resolveReferences()).
-// Note: if something goes wrong while resolving the references of the file (e.g., if the given signal gets aborted),
-//       then we must release the file since we are going to throw, i.e. the caller won't be able to release it.
+// Note #1: only a local file (i.e. a file that the user opened from their computer) can reference a local file (i.e. a
+//          file in a folder to which the user has granted access). Indeed, any other file (e.g., a remote file or a
+//          file opened using a data URL) may come from anyone (e.g., through a link), so it must not be able to read
+//          the user's files, even if they would never leave the Web browser.
+// Note #2: if something goes wrong while resolving the references of the file (e.g., if the given signal gets
+//          aborted), then we must release the file since we are going to throw, i.e. the caller won't be able to
+//          release it.
 
 export const file = async (
   fileFilePathOrFileContents: string | Uint8Array | File,
@@ -307,8 +317,10 @@ export const file = async (
   const res = await unresolvedFile(fileFilePathOrFileContents, dataUrlFileName, dataUrlCounter, signal);
 
   if (!electronApi) {
+    const localFileAllowed = fileFilePathOrFileContents instanceof File;
+
     try {
-      await res.resolveReferences((path: string) => referencedFileContents(path, signal));
+      await res.resolveReferences((path: string) => referencedFileContents(path, localFileAllowed, signal));
     } catch (error: unknown) {
       res.release();
 
