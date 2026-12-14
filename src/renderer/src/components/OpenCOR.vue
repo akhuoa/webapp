@@ -2191,21 +2191,35 @@ const folderFile = async (filePath: string, requestPermission: boolean): Promise
 //          from the button of a toast.
 // Note #3: reopening the file means closing it (which asks the user whether to save it first, if it has been modified)
 //          and opening it again, possibly under another path (see setFileHandle()).
+// Note #4: the file may be in one of our folders, which we have permission to read, and the files that it references
+//          may all be in that folder too, in which case they simply don't exist, so there is nothing to offer (and
+//          libOpenCOR reports them as issues of the file anyway).
 
 const offerFolderAccess = async (
   file: locApi.File,
   filePath: string,
   fileHandle: FileSystemFileHandle
 ): Promise<void> => {
-  if (
-    !webAppFolders.hasDirectoryPicker() ||
-    !file.unresolvedReferences().some((reference: string) => !common.isUrl(reference))
-  ) {
+  if (!webAppFolders.hasDirectoryPicker()) {
+    return;
+  }
+
+  const localReferences = file.unresolvedReferences().filter((reference: string) => !common.isUrl(reference));
+
+  if (!localReferences.length) {
     return;
   }
 
   const folder = await webAppFolders.fileFolder(fileHandle);
   const folderToAllow = folder && !(await common.hasFilePermission(folder.handle, 'read', false)) ? folder : null;
+
+  if (
+    folder &&
+    !folderToAllow &&
+    localReferences.every((reference: string) => webAppFolders.isFolderPath(reference, folder))
+  ) {
+    return;
+  }
 
   const giveAccessAndReopen = async (): Promise<void> => {
     let folderGiven: webAppFolders.WebAppFolder | null;

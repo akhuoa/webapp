@@ -193,6 +193,28 @@ export const pathComponents = (path: string): string[] => {
   return path.split(/[\\/]/).filter((component: string) => component !== '');
 };
 
+// Determine whether the given path is that of a file in the given folder (see folderFilePath()), once its dot segments
+// have been resolved (e.g., "/models/sub/../units.cellml" is in the "models" folder while "/models/../units.cellml" is
+// not).
+
+export const isFolderPath = (path: string, folder: WebAppFolder): boolean => {
+  if (!path.startsWith('/')) {
+    return false;
+  }
+
+  const components: string[] = [];
+
+  for (const component of pathComponents(path)) {
+    if (component === '..') {
+      components.pop();
+    } else if (component !== '.') {
+      components.push(component);
+    }
+  }
+
+  return components.length > 1 && components[0] === folder.root;
+};
+
 // Determine where the file at the given path might be in our folders, i.e. in which folder and at which path within it.
 // The given path can either be a path in our folders (e.g., "/models/sub/model.cellml", see folderFilePath()) or an
 // actual path (e.g., "/path/to/models/sub/model.cellml"), since people may type or paste the latter.
