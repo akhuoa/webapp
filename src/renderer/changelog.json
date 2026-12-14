@@ -1,5 +1,94 @@
 [
   {
+    "version": "1.20261214.0",
+    "changes": [
+      {
+        "type": "added",
+        "description": "OpenCOR's Web app can now be given access to a folder (using **Grant Access...** in the **Folder Access** submenu of the **File** menu)."
+      },
+      {
+        "type": "added",
+        "description": "OpenCOR's Web app can now open a file in a granted folder by path (e.g., using **Open Location...** or an action)."
+      },
+      {
+        "type": "added",
+        "description": "OpenCOR's Web app now resolves the local references of a file (e.g., CellML imports) that is in a granted folder."
+      },
+      {
+        "type": "added",
+        "description": "OpenCOR's Web app now offers to give access to the folder of a file's missing local references."
+      },
+      {
+        "type": "added",
+        "description": "OpenCOR's Web app can now forget a granted folder (using **Forget** or **Forget All**)."
+      },
+      {
+        "type": "added",
+        "description": "OpenCOR's Web app now resolves the remote references of a file (e.g., CellML imports)."
+      },
+      {
+        "type": "added",
+        "description": "OpenCOR's Web app now keeps its recent files between sessions and shares them between all its instances."
+      },
+      {
+        "type": "added",
+        "description": "OpenCOR's Web app now restores its session at startup."
+      },
+      {
+        "type": "added",
+        "description": "OpenCOR's Web app can now save a file opened from the user's computer in place, if supported by the Web browser."
+      },
+      {
+        "type": "added",
+        "description": "When installed, OpenCOR's Web app is now called *Web OpenCOR*."
+      },
+      {
+        "type": "added",
+        "description": "When installed, OpenCOR's Web app can now open CellML, SED-ML, and COMBINE archive files from the file explorer, if supported by the Web browser."
+      },
+      {
+        "type": "added",
+        "description": "When installed, OpenCOR's Web app now handles `web+opencor://` links, if supported by the Web browser."
+      },
+      {
+        "type": "added",
+        "description": "When installed, OpenCOR's Web app now focuses its existing window when launched again, if supported by the Web browser."
+      },
+      {
+        "type": "added",
+        "description": "When installed, OpenCOR's Web app now uses the native keyboard shortcuts."
+      },
+      {
+        "type": "added",
+        "description": "When installed, OpenCOR's Web app now uses its menubar as its title bar (following its theme), if supported by the Web browser."
+      },
+      {
+        "type": "added",
+        "description": "OpenCOR can now open CellML, SED-ML, COMBINE archive, and CellDL files from the file explorer."
+      },
+      {
+        "type": "added",
+        "description": "A recent file can now be removed from the start screen."
+      },
+      {
+        "type": "improved",
+        "description": "The **About** dialog now shows the version of the platform and the CPU architecture."
+      },
+      {
+        "type": "improved",
+        "description": "OpenCOR's Web app now uses a dark background colour when starting in dark mode, if supported by the Web browser."
+      },
+      {
+        "type": "improved",
+        "description": "Upgraded libOpenCOR to version 2.20261211.0."
+      },
+      {
+        "type": "fixed",
+        "description": "The absolute file paths of an action are now decoded."
+      }
+    ]
+  },
+  {
     "version": "1.20261210.1",
     "changes": [
       {
