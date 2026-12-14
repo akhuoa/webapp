@@ -2208,19 +2208,42 @@ const offerFolderAccess = async (
   const folderToAllow = folder && !(await common.hasFilePermission(folder.handle, 'read', false)) ? folder : null;
 
   const giveAccessAndReopen = async (): Promise<void> => {
-    let accessGiven: boolean;
+    let folderGiven: webAppFolders.WebAppFolder | null;
 
     try {
-      accessGiven = folderToAllow
-        ? await common.hasFilePermission(folderToAllow.handle, 'read')
-        : !!(await webAppFolders.grantFolderAccess());
+      folderGiven = folderToAllow
+        ? (await common.hasFilePermission(folderToAllow.handle, 'read'))
+          ? folderToAllow
+          : null
+        : await webAppFolders.grantFolderAccess();
     } catch (error: unknown) {
       console.warn('OpenCOR: failed to give access to a folder:', common.formatError(error));
 
       return;
     }
 
-    if (!accessGiven || !contentsRef.value?.hasFile(filePath) || !(await contentsRef.value.closeFile(filePath))) {
+    if (!folderGiven || !contentsRef.value?.hasFile(filePath)) {
+      return;
+    }
+
+    // Reopening the file only helps if the folder to which access was given contains it, since the references of the
+    // file are resolved relative to its path in that folder. So, if that is not the case, then we let the user know
+    // rather than reopen the file (access to that folder is, however, kept since the user granted it).
+
+    if (!(await webAppFolders.folderHasFile(folderGiven, fileHandle))) {
+      addToast({
+        severity: 'warn',
+        summary: 'Missing Referenced Files',
+        detail: toastIssueDetail(
+          filePath,
+          `Access was granted to the "${folderGiven.handle.name}" folder, but it doesn't contain this file, so the files that it references still cannot be read. Grant access to a folder that contains both this file and the files that it references.`
+        )
+      });
+
+      return;
+    }
+
+    if (!(await contentsRef.value?.closeFile(filePath))) {
       return;
     }
 

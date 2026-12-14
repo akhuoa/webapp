@@ -158,6 +158,18 @@ const outermostFolder = async (
   return res;
 };
 
+// Determine whether the given folder contains the given file, be it directly or in one of its subfolders.
+
+export const folderHasFile = async (folder: WebAppFolder, fileHandle: FileSystemFileHandle): Promise<boolean> => {
+  try {
+    return !!(await folder.handle.resolve(fileHandle));
+  } catch (error: unknown) {
+    console.warn(`OpenCOR: failed to look for '${fileHandle.name}' in '${folder.root}':`, formatError(error));
+
+    return false;
+  }
+};
+
 // Determine the folder that contains the given file, if any (see outermostFolder()).
 
 export const fileFolder = async (fileHandle: FileSystemFileHandle): Promise<WebAppFolder | null> => {
