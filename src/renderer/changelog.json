@@ -1,5 +1,14 @@
 [
   {
+    "version": "1.20261214.2",
+    "changes": [
+      {
+        "type": "improved",
+        "description": "In the **Interactive Simulation Experiment** view, showing or hiding the legend of a plot now shows or hides the legend of all the plots."
+      }
+    ]
+  },
+  {
     "version": "1.20261214.1",
     "changes": [
       {
