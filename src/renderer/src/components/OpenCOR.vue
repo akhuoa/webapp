@@ -2293,12 +2293,14 @@ const offerFolderAccess = async (
 
 // Determine whether the given file path is that of a file in the folders to which the user has granted access, i.e. an
 // absolute file path in OpenCOR's Web app (see webAppFolders.folderFilePath()).
+// Note: we only keep track of our folders when using the whole of OpenCOR's Web app (see loadFolders()), so a file path
+//       cannot be that of a file in our folders otherwise (e.g., when OpenCOR is used as a library with an OMEX file).
 
 const isFolderFilePath = (
   fileFilePathOrFileContents: string | Uint8Array | File
 ): fileFilePathOrFileContents is string => {
   return (
-    !electronApi &&
+    isFullWebApp.value &&
     typeof fileFilePathOrFileContents === 'string' &&
     common.isAbsoluteFilePath(fileFilePathOrFileContents)
   );
