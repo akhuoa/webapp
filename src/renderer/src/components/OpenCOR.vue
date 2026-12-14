@@ -2162,7 +2162,7 @@ const folderFile = async (filePath: string, requestPermission: boolean): Promise
   if (!fileHandle) {
     reportFileIssue(
       filePath,
-      'The file could not be accessed. Make sure that it is in a folder to which access has been granted (using "Grant Folder Access..." in the File menu).'
+      'The file could not be accessed. Make sure that it is in a folder to which access has been granted (using "Grant Access..." in the "Folder Access" submenu of the File menu).'
     );
 
     return null;
@@ -2220,8 +2220,19 @@ const offerFolderAccess = async (
       return;
     }
 
-    if (accessGiven && contentsRef.value?.hasFile(filePath) && (await contentsRef.value.closeFile(filePath))) {
-      await openFileHandles([fileHandle]);
+    if (!accessGiven || !contentsRef.value?.hasFile(filePath) || !(await contentsRef.value.closeFile(filePath))) {
+      return;
+    }
+
+    await openFileHandles([fileHandle]);
+
+    // Closing the file added it to our recent files under its old path, so remove it from there if the file got
+    // reopened under another path (see Note #3 above), since it would otherwise be listed twice.
+
+    const newFilePath = await webAppFolders.folderFilePath(fileHandle);
+
+    if (newFilePath && newFilePath !== filePath && contentsRef.value?.hasFile(newFilePath)) {
+      removeRecentFile(filePath);
     }
   };
 
@@ -2232,7 +2243,7 @@ const offerFolderAccess = async (
       filePath,
       folderToAllow
         ? `Some of the files that it references could not be read. Allow access to the "${folderToAllow.handle.name}" folder to read them.`
-        : 'Some of the files that it references could not be read. Grant access to the folder that contains them to read them.'
+        : 'Some of the files that it references could not be read. Grant access to a folder that contains both this file and the files that it references to read them.'
     ),
     action: {
       label: folderToAllow ? 'Allow Access' : 'Grant Folder Access...',
@@ -2715,16 +2726,22 @@ const onReopenMenu = async (filePath: string): Promise<void> => {
   }
 
   // Make sure that we can read a local file that has a file handle.
-  // Note: this is needed for a file handle that was stored in a previous session (see RECENT_FILES_STORAGE_KEY), in
-  //       which case the Web browser asks the user whether we can read the file. If the user refuses, then we keep the
-  //       file in our recent files, so that the user can try again later.
+  // Note #1: this is needed for a file handle that was stored in a previous session (see RECENT_FILES_STORAGE_KEY), in
+  //          which case the Web browser asks the user whether we can read the file. If the user refuses, then we keep
+  //          the file in our recent files, so that the user can try again later.
+  // Note #2: asking for permission may fail (e.g., without a user activation), in which case we report the issue and
+  //          also keep the file in our recent files.
 
-  if (
-    typeof FileSystemFileHandle !== 'undefined' &&
-    recentFile.source instanceof FileSystemFileHandle &&
-    !(await common.hasFilePermission(recentFile.source, 'read'))
-  ) {
-    return;
+  if (typeof FileSystemFileHandle !== 'undefined' && recentFile.source instanceof FileSystemFileHandle) {
+    try {
+      if (!(await common.hasFilePermission(recentFile.source, 'read'))) {
+        return;
+      }
+    } catch (error: unknown) {
+      reportFileIssue(filePath, common.formatMessage(common.formatError(error)));
+
+      return;
+    }
   }
 
   removeRecentFile(filePath);
