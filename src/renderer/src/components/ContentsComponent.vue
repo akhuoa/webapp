@@ -1456,10 +1456,10 @@ const saveFileTo = async (
   //          renamed. So, the reference for the old path would never be removed (and its element would never stop being
   //          observed by our file tab bar resize observer), hence we remove it (and stop observing it) ourselves.
   // Note #5: in OpenCOR's Web app, we must resolve the references of the saved file ourselves (e.g., its imports, if it
-  //          is a CellML file, see locCommon.file()), which means awaiting. So, once its references have been resolved,
-  //          we check again whether our file has been edited (and whether our file tab can still be renamed) and, if
-  //          so, start again with a new saved file. The saved file has a file handle, i.e. it is a local file, so its
-  //          references may be local files (see locCommon.resolveReferences()).
+  //          is a CellML file, see locCommon.resolveReferences()), which means awaiting. So, once its references have
+  //          been resolved, we check again whether our file has been edited (and whether our file tab can still be
+  //          renamed) and, if so, start again with a new saved file. The saved file has a file handle, i.e. it is a
+  //          local file, so its references may be local files.
 
   let newContents = contents;
   let newFile: locApi.File;

@@ -274,7 +274,7 @@ const unresolvedFile = (
 // null if it cannot be retrieved.
 // Note #1: OpenCOR's Web app has no access to the file system, so a local file can only be retrieved if it is in a
 //          folder to which the user has granted access (see webAppFolders.ts).
-// Note #2: a local file is only retrieved if requested (see file()).
+// Note #2: a local file is only retrieved if requested (see resolveReferences()).
 
 const referencedFileContents = async (
   path: string,
@@ -319,9 +319,8 @@ export const resolveReferences = async (
 // sources of a SED-ML file), which OpenCOR resolves itself (see locApi.File.resolveReferences()).
 // Note #1: the file is a local file (see resolveReferences()) if it is a File object, i.e. if the user opened it from
 //          their computer.
-// Note #2: if something goes wrong while resolving the references of the file (e.g., if the given signal gets
-//          aborted), then we must release the file since we are going to throw, i.e. the caller won't be able to
-//          release it.
+// Note #2: if something goes wrong while resolving the references of the file (e.g., if the given signal gets aborted),
+//          then we must release the file since we are going to throw, i.e. the caller won't be able to release it.
 
 export const file = async (
   fileFilePathOrFileContents: string | Uint8Array | File,
