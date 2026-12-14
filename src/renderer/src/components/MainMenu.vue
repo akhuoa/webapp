@@ -993,6 +993,9 @@ useOpenCORKeyStroke((event: KeyboardEvent) => {
 /**
  * Our "New version available" link, which is centred in our menubar, unless our menubar is too narrow for it not to
  * overlap our root items, in which case it is shown at the end of our menubar (before our theme widget, if any).
+ * Note: our link is a plain <button>, so we cannot rely on a global button reset (e.g., when OpenCOR is embedded in a
+ *       host app without one), hence we explicitly set its border, background colour and font family (but not its whole
+ *       font since its line height comes from its text-xs class).
  */
 
 .update-link {

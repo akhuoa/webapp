@@ -2349,6 +2349,11 @@ if (common.isDocumentTitleOwned() && !simulationOnly.value) {
   visibility: hidden;
 }
 
+/**
+ * The close button of a file tab, which is a plain <button>, so we cannot rely on a global button reset (e.g., when
+ * OpenCOR is embedded in a host app without one), hence we explicitly set its padding, border and background colour.
+ */
+
 .file-tab-close-button {
   display: flex;
   align-items: center;

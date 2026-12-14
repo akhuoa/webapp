@@ -321,6 +321,8 @@ vue.watch(
 /**
  * View buttons, which icon uses the colour of their category when hovered or active. Only an active view button has a
  * background tinted with the colour of its category, as well as a marker on the left edge of our nav element.
+ * Note: a view button is a plain <button>, so we cannot rely on a global button reset (e.g., when OpenCOR is embedded
+ *       in a host app without one), hence we explicitly set its padding, border and background colour.
  */
 
 .view-icon {

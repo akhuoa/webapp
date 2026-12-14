@@ -3404,9 +3404,9 @@ vue.onMounted(() => {
 }
 
 /**
- * A colour swatch, which is a plain <button>, so we cannot rely on a global button reset (e.g., when OpenCOR is embedded
- * in a host app that doesn't have one).
- * Note: its background colour is set inline, using the colour it stands for.
+ * A colour swatch, whose background colour is set inline (using the colour it stands for). A colour swatch is a plain
+ * <button>, so we cannot rely on a global button reset (e.g., when OpenCOR is embedded in a host app without one),
+ * hence we explicitly set its padding and border.
  */
 
 .color-swatch {
