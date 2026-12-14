@@ -186,6 +186,11 @@ label.settings-row {
   background-color: color-mix(in srgb, var(--p-text-color) 6%, transparent);
 }
 
+/**
+ * A theme option, which is a plain <button>, so we cannot rely on a global button reset (e.g., when OpenCOR is embedded
+ * in a host app without one), hence we explicitly set its padding, border, background and font.
+ */
+
 .theme-option {
   display: flex;
   align-items: center;
@@ -195,6 +200,7 @@ label.settings-row {
   border-radius: 0.375rem;
   background: none;
   color: var(--p-text-muted-color);
+  font: inherit;
   font-size: 0.8125rem;
   cursor: pointer;
 }

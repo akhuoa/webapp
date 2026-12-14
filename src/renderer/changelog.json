@@ -1,5 +1,14 @@
 [
   {
+    "version": "1.20261214.3",
+    "changes": [
+      {
+        "type": "fixed",
+        "description": "When OpenCOR is embedded in another Web app, its buttons (e.g., the reset button of a resettable drop-down list, the spin buttons of a number field, the colour swatches of a run, or the toolbar buttons and their tooltips) no longer have the Web browser's default look (i.e. a grey background, a border, some padding, and/or a different font)."
+      }
+    ]
+  },
+  {
     "version": "1.20261214.2",
     "changes": [
       {

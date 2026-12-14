@@ -3403,6 +3403,17 @@ vue.onMounted(() => {
   box-shadow: var(--opencor-overlay-shadow);
 }
 
+/**
+ * A colour swatch, whose background colour is set inline (using the colour it stands for). A colour swatch is a plain
+ * <button>, so we cannot rely on a global button reset (e.g., when OpenCOR is embedded in a host app without one),
+ * hence we explicitly set its padding and border.
+ */
+
+.color-swatch {
+  padding: 0;
+  border: none;
+}
+
 .color-swatch:hover {
   box-shadow: 0 2px 8px var(--p-shadow-color, rgba(0, 0, 0, 0.15));
 }

@@ -275,6 +275,11 @@ const ACTIONS: { label: string; icon: string; shortcut?: string; command: () => 
   padding: 0.25rem;
 }
 
+/**
+ * An action, which is a plain <button>, so we cannot rely on a global button reset (e.g., when OpenCOR is embedded in a
+ * host app without one), hence we explicitly set its padding, border, background and font.
+ */
+
 .action {
   display: flex;
   align-items: center;
@@ -285,6 +290,7 @@ const ACTIONS: { label: string; icon: string; shortcut?: string; command: () => 
   border-radius: 0.375rem;
   background: none;
   color: var(--p-text-color);
+  font: inherit;
   font-size: 0.875rem;
   text-align: left;
   white-space: nowrap;
@@ -349,6 +355,11 @@ const ACTIONS: { label: string; icon: string; shortcut?: string; command: () => 
   background-color: color-mix(in srgb, var(--p-text-color) 6%, transparent);
 }
 
+/**
+ * A recent file, which is a plain <button>, so we cannot rely on a global button reset (e.g., when OpenCOR is embedded
+ * in a host app without one), hence we explicitly set its padding, border, background and font.
+ */
+
 .recent-file {
   display: flex;
   flex: 1 1 auto;
@@ -360,6 +371,7 @@ const ACTIONS: { label: string; icon: string; shortcut?: string; command: () => 
   border-radius: 0.375rem;
   background: none;
   color: var(--p-text-color);
+  font: inherit;
   font-size: 0.875rem;
   text-align: left;
   white-space: nowrap;
@@ -375,9 +387,12 @@ const ACTIONS: { label: string; icon: string; shortcut?: string; command: () => 
 }
 
 /**
- * Note: the remove button of a recent file is only shown when hovering the recent file or when it has the keyboard
- *       focus, except on a device without hover (e.g., a tablet), where it couldn't otherwise be revealed before being
- *       tapped, yet it would still be tappable (since it is only transparent).
+ * Note #1: the remove button of a recent file is only shown when hovering the recent file or when it has the keyboard
+ *          focus, except on a device without hover (e.g., a tablet), where it couldn't otherwise be revealed before
+ *          being tapped, yet it would still be tappable (since it is only transparent).
+ * Note #2: the remove button of a recent file is a plain <button>, so we cannot rely on a global button reset (e.g.,
+ *          when OpenCOR is embedded in a host app without one), hence we explicitly set its padding, border and
+ *          background colour.
  */
 
 .recent-file-remove-button {
@@ -388,6 +403,7 @@ const ACTIONS: { label: string; icon: string; shortcut?: string; command: () => 
   width: 1.5rem;
   height: 1.5rem;
   margin-right: 0.375rem;
+  padding: 0;
   border: none;
   border-radius: 0.25rem;
   background-color: transparent;

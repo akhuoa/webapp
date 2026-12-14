@@ -611,9 +611,11 @@ vue.onBeforeUnmount(() => {
 }
 
 /**
- * Note: we use some of the class names of PrimeVue's InputNumber component, whose (global) styles only get injected if
- *       it is used somewhere (e.g., by a host application, if we are used as a library), so we make sure that the
- *       properties that it sets and that matter to us are set here too.
+ * Note #1: we use some of the class names of PrimeVue's InputNumber component, whose (global) styles only get injected
+ *          if it is used somewhere (e.g., by a host application, if we are used as a library), so we make sure that the
+ *          properties that it sets and that matter to us are set here too.
+ * Note #2: our buttons are plain <button>s, so we cannot rely on a global button reset (e.g., when OpenCOR is embedded
+ *          in a host app without one), hence we explicitly set their padding, border and background.
  */
 
 .p-inputnumber-button {
@@ -621,8 +623,10 @@ vue.onBeforeUnmount(() => {
   align-items: center;
   justify-content: center;
   width: auto;
-  background: transparent;
+  padding: 0;
+  border: none;
   border-radius: 4px;
+  background: transparent;
   color: var(--p-text-muted-color);
   transition:
     background-color 0.15s,
