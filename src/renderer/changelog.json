@@ -1,5 +1,14 @@
 [
   {
+    "version": "1.20261214.1",
+    "changes": [
+      {
+        "type": "added",
+        "description": "Our CI/CD workflows now check that the changelog has an entry for the current version of OpenCOR and that it is well formed, so that every new version comes with a list of its changes."
+      }
+    ]
+  },
+  {
     "version": "1.20261214.0",
     "changes": [
       {
