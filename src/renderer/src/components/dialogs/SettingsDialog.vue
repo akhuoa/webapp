@@ -68,8 +68,9 @@ const THEME_OPTIONS: { theme: OpenCORTheme; label: string; icon: string }[] = [
   { theme: 'dark', label: 'Dark', icon: 'pi pi-moon' }
 ];
 
+const opencorTheme = vueCommon.useTheme();
 const checkForUpdatesAtStartup = vue.ref(settings.general.checkForUpdatesAtStartup);
-const theme = vue.ref<OpenCORTheme>(vueCommon.useTheme().theme());
+const theme = vue.ref<OpenCORTheme>(opencorTheme.theme());
 
 const initialiseDialog = () => {
   // Note #1: we can come here as a result of hiding the dialog and this in case the dialog gets opened multiple times.
@@ -79,7 +80,7 @@ const initialiseDialog = () => {
   //          our settings were edited by hand).
 
   checkForUpdatesAtStartup.value = settings.general.checkForUpdatesAtStartup;
-  theme.value = vueCommon.useTheme().theme();
+  theme.value = opencorTheme.theme();
 };
 
 settings.onInitialised(() => {
@@ -90,7 +91,7 @@ settings.onInitialised(() => {
 // case we would otherwise show (and, if OK'ed, restore) the theme that was current when the dialog was last hidden.
 
 vue.watch(
-  () => vueCommon.useTheme().theme(),
+  () => opencorTheme.theme(),
   (newTheme: OpenCORTheme) => {
     theme.value = newTheme;
   }
@@ -102,7 +103,7 @@ const onThemeSwitch = (newTheme: OpenCORTheme) => {
 
   theme.value = newTheme;
 
-  vueCommon.useTheme().applyTheme(newTheme);
+  opencorTheme.applyTheme(newTheme);
 };
 
 const onOk = () => {
@@ -122,7 +123,7 @@ const onHide = () => {
   // on OK (since our settings will have been updated by then).
 
   if (themeCanBeChanged) {
-    vueCommon.useTheme().applyTheme(settings.general.theme);
+    opencorTheme.applyTheme(settings.general.theme);
   }
 
   initialiseDialog();

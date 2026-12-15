@@ -190,8 +190,6 @@ import * as locSedApi from '../../libopencor/locSedApi';
 
 import { useOpenCORContext, useOpenCORKeyStroke } from '../OpenCORContext';
 
-import './simulation-experiment-view.css';
-
 const props = defineProps<{
   file: locApi.File;
   isActiveFile: boolean;

@@ -1,10 +1,16 @@
 /* stylelint-disable at-rule-no-unknown, no-invalid-position-at-import-rule */
 @config "../../tailwind.config.ts";
 
-@layer theme, base, components, utilities;
+@layer opencor-reset, theme, base, components, utilities;
 
 /* biome-ignore lint/correctness/noInvalidPositionAtImportRule: ignored using `--suppress` */
 @import "tailwindcss/theme.css" layer(theme);
+
+/* Note: we include Tailwind CSS's preflight since our styles live in a shadow root (see src/element.ts), i.e. we don't
+         get the preflight of a host application (if any), nor should we rely on it. */
+
+/* biome-ignore lint/correctness/noInvalidPositionAtImportRule: ignored using `--suppress` */
+@import "tailwindcss/preflight.css" layer(base);
 
 /* biome-ignore lint/correctness/noInvalidPositionAtImportRule: ignored using `--suppress` */
 @import "tailwindcss/utilities.css" layer(utilities);
@@ -15,13 +21,25 @@
 /* biome-ignore lint/correctness/noInvalidPositionAtImportRule: ignored using `--suppress` */
 @import "primeicons/primeicons.css";
 
+/* Note: the styles that are shared by our simulation experiment views are scoped under `.simulation-experiment-view`, so
+         they can be global (within our shadow root). */
+
+/* biome-ignore lint/correctness/noInvalidPositionAtImportRule: ignored using `--suppress` */
+@import "../components/views/simulation-experiment-view.css";
+
+/* Note: the styles that are shared by our message and question dialogs are scoped under `.message-dialog`, so they can
+         be global (within our shadow root). */
+
+/* biome-ignore lint/correctness/noInvalidPositionAtImportRule: ignored using `--suppress` */
+@import "../components/dialogs/message-dialog.css";
+
 /* Make Tailwind CSS's dark variant follow our theme rather than (necessarily) the system's theme. */
 
 @custom-variant dark (&:where(.opencor-dark-mode, .opencor-dark-mode *));
 
 /**
  * Don't transition anything while our theme is being changed, so that it gets changed instantaneously (see
- * updateDocumentClasses() in vueCommon.ts).
+ * provideTheme() in vueCommon.ts and OpenCORCore.vue, which sets this class on the root element of our shadow root).
  * Note #1: animations (e.g., a spinner) are not affected, only transitions.
  * Note #2: our rule has no specificity (thanks to :where()) since it relies on !important to override any transition.
  */
@@ -32,397 +50,434 @@
   transition: none !important;
 }
 
-body {
+/* Our shadow host, i.e. the only element of ours that is in the host document. */
+
+:host {
+  display: block;
+  height: 100%;
+}
+
+/* Use the font of the host application, if requested (see OpenCORCore.vue). */
+
+:host([data-opencor-host-font]) {
+  font-family: inherit;
+}
+
+/* The root element of our shadow root, which resets all the properties that would otherwise be inherited from the host
+   application (e.g., its colour, font, and line height), and which holds our theme.
+   Note: our reset is in the first layer, so that Tailwind CSS's preflight (which, for us, targets this element rather
+         than the html element, see src/common/shadowCss.ts) can then set this element's properties as it would for the
+         html element. */
+
+@layer opencor-reset {
+  .opencor-shadow-root {
+    all: initial;
+  }
+}
+
+.opencor-shadow-root {
+  /* Note: stylelint's value-keyword-case rule doesn't know that this is a font family, so it would lowercase its font
+           names (e.g., BlinkMacSystemFont), some of which are case-sensitive. */
+
+  /* stylelint-disable value-keyword-case */
+  --opencor-font-family:
+    Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Oxygen, Ubuntu, Cantarell, "Fira Sans", "Droid Sans",
+    "Helvetica Neue", sans-serif;
+  /* stylelint-enable value-keyword-case */
+
+  display: block;
+  height: 100%;
+
+  &.opencor-host-font {
+    font-family: inherit;
+  }
+}
+
+.opencor {
+  --border-color: var(--p-content-border-color);
+
+  /**
+   * The colour scheme of the native parts of OpenCOR (e.g., its scrollbars and form controls), which is that of our
+   * theme rather than that of the system (see the color-scheme meta tag in index.html).
+   */
+
+  color-scheme: light;
+
+  :where(.opencor-dark-mode) & {
+    color-scheme: dark;
+  }
+
+  /**
+   * The background of our masks (e.g., behind a dialog or while our UI is blocked), which is lighter than PrimeVue's
+   * (Aura theme) one.
+   */
+
+  --px-mask-background: rgb(0 0 0 / 25%);
+
+  /**
+   * The colour of our thin scrollbars, which are used where a scroll panel can't be (i.e. where the height of the
+   * scrollable area isn't fixed).
+   * Note: we can't use PrimeVue's scroll panel colour since it is only defined once a scroll panel is used.
+   */
+
+  --opencor-scrollbar-color: var(--p-surface-300);
+
+  /**
+   * The shadows of our overlays (e.g., the menus of our main menu, our context menus, our popovers, or our hints) and
+   * of our cards (e.g., our blocking message or our toasts).
+   */
+
+  --opencor-overlay-shadow: 0 8px 24px -4px rgb(0 0 0 / 12%), 0 2px 6px -2px rgb(0 0 0 / 8%);
+  --opencor-card-shadow: 0 0.25rem 1rem rgb(0 0 0 / 12%);
+
+  /**
+   * The colours of our hints (e.g., the tooltip of our toolbar buttons), which are those of PrimeVue's popovers, so
+   * that our hints look like our other overlays (e.g., our menus and popovers) in both light and dark modes.
+   */
+
+  --opencor-hint-background: var(--p-overlay-popover-background);
+  --opencor-hint-border-color: var(--p-overlay-popover-border-color);
+  --opencor-hint-color: var(--p-overlay-popover-color);
+  --opencor-hint-muted-color: var(--p-text-muted-color);
+  --opencor-hint-code-background: var(--p-content-hover-background);
+
+  /**
+   * Our severity colours, which are those of PrimeVue's Message component (Aura theme).
+   * Note: PrimeVue only defines the colours of a component (e.g., --p-message-error-color) once that component is
+   *       used, so we can't rely on them (and therefore have our own).
+   */
+
+  --opencor-success-background: color-mix(in sRGB, var(--p-green-50), transparent 5%);
+  --opencor-success-border-color: var(--p-green-200);
+  --opencor-success-color: var(--p-green-600);
+  --opencor-info-background: color-mix(in sRGB, var(--p-blue-50), transparent 5%);
+  --opencor-info-border-color: var(--p-blue-200);
+  --opencor-info-color: var(--p-blue-600);
+  --opencor-warn-background: color-mix(in sRGB, var(--p-yellow-50), transparent 5%);
+  --opencor-warn-border-color: var(--p-yellow-200);
+  --opencor-warn-color: var(--p-yellow-600);
+  --opencor-error-background: color-mix(in sRGB, var(--p-red-50), transparent 5%);
+  --opencor-error-border-color: var(--p-red-200);
+  --opencor-error-color: var(--p-red-600);
+
+  /**
+   * The width of our focus ring (see :focus-visible below), as well as how far our focus ring extends beyond its
+   * element (i.e. its width plus its offset), which is the room that a container that clips its contents (e.g., the
+   * contents of a dialog or a scroll panel) must leave around a focusable element for its focus ring to be fully
+   * visible.
+   * Note: our focus ring extent is not based on our focus ring width since the latter is set to 0px when our focus
+   *       ring is hidden (see below), and the room left for our focus ring must not change then.
+   */
+
+  --opencor-focus-ring-width: 2px;
+  --opencor-focus-ring-extent: 4px;
+
+  /**
+   * Hide our focus ring (but keep the keyboard focus where it is) when the user last used their pointing device
+   * rather than the keyboard, or pressed Escape with nothing to close (see focusRing.ts and OpenCOR.vue).
+   * Note: the root item of our main menu that has the keyboard focus is highlighted (see MainMenu.vue), unless our
+   *       focus ring is hidden, in which case it looks like the other root items.
+   */
+
+  &.opencor-focus-ring-hidden {
+    --opencor-focus-ring-width: 0px;
+
+    .p-menubar-root-list > .p-menubar-item.p-focus:not(.p-menubar-item-active) > .p-menubar-item-content:not(:hover) {
+      background-color: transparent;
+      color: var(--p-menubar-item-color);
+    }
+  }
+
   *,
   ::before,
   ::after {
-    box-sizing: initial;
+    box-sizing: border-box;
   }
 
-  .opencor {
-    --border-color: var(--p-content-border-color);
+  background-color: var(--p-content-background);
+  color: var(--p-content-color);
+  margin: 0;
+  font-family: var(--opencor-font-family);
+  text-rendering: optimizeLegibility;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+  user-select: none;
 
-    /**
-     * The colour scheme of the native parts of OpenCOR (e.g., its scrollbars and form controls), which is that of our
-     * theme rather than that of the system (see the color-scheme meta tag in index.html).
-     */
+  .opencor-host-font & {
+    font-family: inherit;
+  }
 
-    color-scheme: light;
+  .p-contextmenu-item-content,
+  .p-contextmenu-item-link {
+    color: var(--p-contextmenu-item-color, var(--p-text-color));
+  }
 
-    :where(.opencor-dark-mode) & {
-      color-scheme: dark;
+  a {
+    color: var(--p-button-link-color);
+  }
+
+  /**
+   * Show a focus ring when an element gets the keyboard focus (or, more generally, when the browser considers that a
+   * focus ring should be shown, see :focus-visible).
+   * Note #1: our focus ring is an outline (rather than, say, a box shadow), so that it is still shown in forced
+   *          colours mode (e.g., Windows' high contrast mode), which removes box shadows. PrimeVue's focus rings are
+   *          also outlines.
+   * Note #2: our focus ring is offset from its element, so that it is visible on a filled element (e.g., a primary
+   *          button). An element in a container that would clip our focus ring (e.g., a file tab in our file tab bar)
+   *          draws it inside itself instead, i.e. with a negative offset.
+   * Note #3: our focus ring has no specificity (thanks to :where()), so that any element can override it (e.g., to
+   *          change its offset or not to show it), including a PrimeVue component, which may draw its own focus ring
+   *          on another element (e.g., the box of a checkbox).
+   * Note #4: an element that gets scrolled into view when it gets the keyboard focus (e.g., in a scroll panel) is
+   *          scrolled far enough for its focus ring to be fully visible (thanks to its scroll margin).
+   */
+
+  :where(:focus-visible) {
+    outline: var(--opencor-focus-ring-width) solid var(--opencor-focus-ring-color, var(--p-primary-color));
+    outline-offset: var(--opencor-focus-ring-width);
+    scroll-margin: var(--opencor-focus-ring-extent);
+  }
+
+  /**
+   * Only transition the properties of a float label that change when it floats.
+   * Note: PrimeVue transitions all the properties of a float label, including its visibility, which it inherits. So,
+   *       when an ancestor of a float label gets hidden or shown (e.g., the panel of a file tab when switching
+   *       between file tabs), the float label would remain visible for a split second after the rest of its input
+   *       field has been hidden, or become visible a frame after it.
+   */
+
+  .p-floatlabel label {
+    transition-property: top, transform, font-size, font-weight, color, background, border-radius, padding;
+  }
+
+  /**
+   * Use our focus ring for the PrimeVue components that draw their own (thinner) focus ring, be it on the element
+   * that gets the focus or on another one (e.g., the slider of a toggle switch, which input is invisible).
+   * Note: our focus ring is shown without any animation (PrimeVue would otherwise transition it in).
+   */
+
+  .p-button:focus-visible,
+  .p-slider-handle:focus-visible,
+  .p-splitter-gutter-handle:focus-visible,
+  .p-toggleswitch-input:focus-visible ~ .p-toggleswitch-slider {
+    outline: var(--opencor-focus-ring-width) solid var(--opencor-focus-ring-color, var(--p-primary-color));
+    outline-offset: var(--opencor-focus-ring-width);
+    transition: none;
+  }
+
+  /**
+   * Don't show our focus ring on the PrimeVue elements that get the focus but show it otherwise, i.e. the list of a
+   * menu (which highlights its focused item instead) and the label of a select (which is within a box that gets
+   * highlighted instead).
+   */
+
+  .p-menubar-root-list:focus-visible,
+  .p-contextmenu-root-list:focus-visible,
+  .p-select-label:focus-visible {
+    outline: none;
+  }
+
+  /**
+   * Show the scroll bar of a scroll panel when it has the keyboard focus (PrimeVue only shows it when its scroll
+   * panel is hovered), so that it can be seen (and its focus ring with it) while it is used to scroll using the
+   * keyboard.
+   * Note: PrimeVue doesn't draw a focus ring for our scroll bar, so we draw ours, but inside our scroll bar. Indeed,
+   *       our scroll bar is at the edge of its scroll panel (and at its top/bottom when scrolled to the start/end),
+   *       so a focus ring drawn outside it would get clipped by whatever contains our scroll panel (e.g., a splitter
+   *       panel or a dialog).
+   */
+
+  .p-scrollpanel-bar:focus-visible {
+    opacity: 1;
+    outline: var(--opencor-focus-ring-width) solid var(--opencor-focus-ring-color, var(--p-primary-color));
+    outline-offset: calc(-1 * var(--opencor-focus-ring-width));
+  }
+
+  /**
+   * Note: like a primary button (which focus ring has our primary colour, i.e. its background colour), a danger
+   *       button (e.g., the Reset All button of our Reset All dialog) has a focus ring of its background colour. We
+   *       fall back to our error colour, just in case PrimeVue hasn't defined the background colour of a danger
+   *       button (it only defines the colours of a component once that component is used).
+   */
+
+  .p-button-danger:focus-visible {
+    --opencor-focus-ring-color: var(--p-button-danger-background, var(--opencor-error-color));
+  }
+
+  a:focus-visible {
+    border-radius: 0.125rem;
+  }
+
+  /**
+   * Make the buttons in the footer of our dialogs small (like the rest of our dialogs' contents), but not so small
+   * that a short button (e.g., OK) becomes hard to click.
+   */
+
+  .p-dialog-footer .p-button:not(.p-button-icon-only) {
+    min-width: 4.5rem;
+    padding: var(--p-button-sm-padding-y) var(--p-button-sm-padding-x);
+    font-size: var(--p-button-sm-font-size);
+  }
+
+  /**
+   * Show and hide our masks without any animation (see also BaseDialog.vue).
+   */
+
+  .p-overlay-mask-enter-active,
+  .p-overlay-mask-leave-active {
+    animation: none;
+  }
+
+  /**
+   * Show and hide our anchored overlays (e.g., the options of a select, a popover, or a context menu) without any
+   * animation.
+   */
+
+  .p-anchored-overlay-enter-active,
+  .p-anchored-overlay-leave-active {
+    animation: none;
+    transition: none;
+  }
+
+  /**
+   * Make the options of our selects and our popovers look like the menus of our main menu.
+   */
+
+  .p-select-overlay {
+    --p-select-overlay-border-radius: 0.5rem;
+    --p-select-overlay-shadow: var(--opencor-overlay-shadow);
+    --p-select-list-padding: 0.25rem;
+    --p-select-list-gap: 0;
+    --p-select-option-padding: 0.375rem 0.5rem;
+    --p-select-list-header-padding: 0.25rem 0.25rem 0;
+
+    font-size: 0.875rem;
+
+    .p-select-filter {
+      padding: 0.25rem 2rem 0.25rem 0.5rem;
+      font-size: 0.875rem;
+    }
+
+    .p-select-list-container {
+      scrollbar-width: thin;
+      scrollbar-color: var(--opencor-scrollbar-color) transparent;
+    }
+  }
+
+  /**
+   * Our context menus (e.g., the one of our graph panels or of our file tabs), which look like the menus of our main
+   * menu (see MainMenu.vue).
+   * Note: our context menus use an item template (see ContextMenuWidget.vue), which shows an icon
+   *       (.context-menu-item-icon), a label, and, for an item that has a submenu, a chevron
+   *       (.context-menu-item-chevron), with, in a menu that has a checked item, room for a check mark to the left of
+   *       the icon (.context-menu-item-check).
+   */
+
+  .opencor-context-menu {
+    --p-contextmenu-list-padding: 0.25rem;
+    --p-contextmenu-list-gap: 0;
+    --p-contextmenu-item-padding: 0.375rem 0.5rem;
+    --p-contextmenu-border-radius: 0.5rem;
+    --p-contextmenu-shadow: var(--opencor-overlay-shadow);
+
+    min-width: 12rem;
+    font-size: 0.875rem;
+
+    .p-contextmenu-submenu {
+      min-width: 9rem;
+      margin-top: calc(-1 * var(--p-contextmenu-list-padding) - 1px);
+      margin-left: 0.25rem;
+    }
+
+    .p-contextmenu-separator {
+      margin: 0.125rem 0.5rem;
     }
 
     /**
-     * The background of our masks (e.g., behind a dialog or while our UI is blocked), which is lighter than PrimeVue's
-     * (Aura theme) one.
+     * A header (e.g., the name of a trace), which is disabled since it can't be chosen, but mustn't look disabled.
+     * Note: a header may be long, in which case it wraps rather than widens our context menu.
      */
 
-    --px-mask-background: rgb(0 0 0 / 25%);
+    .context-menu-header-item {
+      opacity: 1;
+    }
 
-    /**
-     * The colour of our thin scrollbars, which are used where a scroll panel can't be (i.e. where the height of the
-     * scrollable area isn't fixed).
-     * Note: we can't use PrimeVue's scroll panel colour since it is only defined once a scroll panel is used.
-     */
+    .context-menu-header {
+      width: 0;
+      min-width: 100%;
+      padding: var(--p-contextmenu-item-padding);
+      color: var(--p-text-muted-color);
+      font-weight: 600;
+      overflow-wrap: anywhere;
 
-    --opencor-scrollbar-color: var(--p-surface-300);
+      sub,
+      sup {
+        position: static;
+        font-size: 70%;
+      }
 
-    /**
-     * The shadows of our overlays (e.g., the menus of our main menu, our context menus, our popovers, or our hints) and
-     * of our cards (e.g., our blocking message or our toasts).
-     */
+      sub {
+        vertical-align: sub;
+      }
 
-    --opencor-overlay-shadow: 0 8px 24px -4px rgb(0 0 0 / 12%), 0 2px 6px -2px rgb(0 0 0 / 8%);
-    --opencor-card-shadow: 0 0.25rem 1rem rgb(0 0 0 / 12%);
-
-    /**
-     * The colours of our hints (e.g., the tooltip of our toolbar buttons), which are those of PrimeVue's popovers, so
-     * that our hints look like our other overlays (e.g., our menus and popovers) in both light and dark modes.
-     */
-
-    --opencor-hint-background: var(--p-overlay-popover-background);
-    --opencor-hint-border-color: var(--p-overlay-popover-border-color);
-    --opencor-hint-color: var(--p-overlay-popover-color);
-    --opencor-hint-muted-color: var(--p-text-muted-color);
-    --opencor-hint-code-background: var(--p-content-hover-background);
-
-    /**
-     * Our severity colours, which are those of PrimeVue's Message component (Aura theme).
-     * Note: PrimeVue only defines the colours of a component (e.g., --p-message-error-color) once that component is
-     *       used, so we can't rely on them (and therefore have our own).
-     */
-
-    --opencor-success-background: color-mix(in sRGB, var(--p-green-50), transparent 5%);
-    --opencor-success-border-color: var(--p-green-200);
-    --opencor-success-color: var(--p-green-600);
-    --opencor-info-background: color-mix(in sRGB, var(--p-blue-50), transparent 5%);
-    --opencor-info-border-color: var(--p-blue-200);
-    --opencor-info-color: var(--p-blue-600);
-    --opencor-warn-background: color-mix(in sRGB, var(--p-yellow-50), transparent 5%);
-    --opencor-warn-border-color: var(--p-yellow-200);
-    --opencor-warn-color: var(--p-yellow-600);
-    --opencor-error-background: color-mix(in sRGB, var(--p-red-50), transparent 5%);
-    --opencor-error-border-color: var(--p-red-200);
-    --opencor-error-color: var(--p-red-600);
-
-    /**
-     * The width of our focus ring (see :focus-visible below), as well as how far our focus ring extends beyond its
-     * element (i.e. its width plus its offset), which is the room that a container that clips its contents (e.g., the
-     * contents of a dialog or a scroll panel) must leave around a focusable element for its focus ring to be fully
-     * visible.
-     * Note: our focus ring extent is not based on our focus ring width since the latter is set to 0px when our focus
-     *       ring is hidden (see below), and the room left for our focus ring must not change then.
-     */
-
-    --opencor-focus-ring-width: 2px;
-    --opencor-focus-ring-extent: 4px;
-
-    /**
-     * Hide our focus ring (but keep the keyboard focus where it is) when the user last used their pointing device
-     * rather than the keyboard, or pressed Escape with nothing to close (see focusRing.ts and OpenCOR.vue).
-     * Note: the root item of our main menu that has the keyboard focus is highlighted (see MainMenu.vue), unless our
-     *       focus ring is hidden, in which case it looks like the other root items.
-     */
-
-    &.opencor-focus-ring-hidden {
-      --opencor-focus-ring-width: 0px;
-
-      .p-menubar-root-list > .p-menubar-item.p-focus:not(.p-menubar-item-active) > .p-menubar-item-content:not(:hover) {
-        background-color: transparent;
-        color: var(--p-menubar-item-color);
+      sup {
+        vertical-align: super;
       }
     }
 
-    *,
-    ::before,
-    ::after {
-      box-sizing: border-box;
+    .context-menu-item-icon {
+      width: 1rem;
+      color: var(--p-text-muted-color);
+      font-size: 0.875rem;
+      text-align: center;
     }
 
-    background-color: var(--p-content-background);
-    color: var(--p-content-color);
-    margin: 0;
-    font-family:
-      Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Oxygen, Ubuntu, Cantarell, "Fira Sans",
-      "Droid Sans", "Helvetica Neue", sans-serif;
-    text-rendering: optimizeLegibility;
-    -webkit-font-smoothing: antialiased;
-    -moz-osx-font-smoothing: grayscale;
-    user-select: none;
-
-    .p-contextmenu-item-content,
-    .p-contextmenu-item-link {
-      color: var(--p-contextmenu-item-color, var(--p-text-color));
+    .context-menu-item-label {
+      white-space: nowrap;
     }
 
-    a {
-      color: var(--p-button-link-color);
+    .context-menu-item-check {
+      width: 1rem;
+      color: var(--p-text-muted-color);
+      font-size: 0.75rem;
+      text-align: center;
     }
 
-    /**
-     * Show a focus ring when an element gets the keyboard focus (or, more generally, when the browser considers that a
-     * focus ring should be shown, see :focus-visible).
-     * Note #1: our focus ring is an outline (rather than, say, a box shadow), so that it is still shown in forced
-     *          colours mode (e.g., Windows' high contrast mode), which removes box shadows. PrimeVue's focus rings are
-     *          also outlines.
-     * Note #2: our focus ring is offset from its element, so that it is visible on a filled element (e.g., a primary
-     *          button). An element in a container that would clip our focus ring (e.g., a file tab in our file tab bar)
-     *          draws it inside itself instead, i.e. with a negative offset.
-     * Note #3: our focus ring has no specificity (thanks to :where()), so that any element can override it (e.g., to
-     *          change its offset or not to show it), including a PrimeVue component, which may draw its own focus ring
-     *          on another element (e.g., the box of a checkbox).
-     * Note #4: an element that gets scrolled into view when it gets the keyboard focus (e.g., in a scroll panel) is
-     *          scrolled far enough for its focus ring to be fully visible (thanks to its scroll margin).
-     */
+    .context-menu-item-chevron {
+      margin-left: auto;
+      padding-left: 1.5rem;
+      color: var(--p-text-muted-color);
+      font-size: 0.75rem;
+    }
 
-    :where(:focus-visible) {
-      outline: var(--opencor-focus-ring-width) solid var(--opencor-focus-ring-color, var(--p-primary-color));
-      outline-offset: var(--opencor-focus-ring-width);
-      scroll-margin: var(--opencor-focus-ring-extent);
+    .p-contextmenu-item-active > .p-contextmenu-item-content,
+    .p-contextmenu-item.p-focus > .p-contextmenu-item-content {
+      .context-menu-item-icon,
+      .context-menu-item-chevron,
+      .context-menu-item-check {
+        color: var(--p-text-color);
+      }
     }
 
     /**
-     * Only transition the properties of a float label that change when it floats.
-     * Note: PrimeVue transitions all the properties of a float label, including its visibility, which it inherits. So,
-     *       when an ancestor of a float label gets hidden or shown (e.g., the panel of a file tab when switching
-     *       between file tabs), the float label would remain visible for a split second after the rest of its input
-     *       field has been hidden, or become visible a frame after it.
+     * Show our focus ring around the item that has the keyboard focus, as for our main menu (see MainMenu.vue).
      */
 
-    .p-floatlabel label {
-      transition-property: top, transform, font-size, font-weight, color, background, border-radius, padding;
-    }
-
-    /**
-     * Use our focus ring for the PrimeVue components that draw their own (thinner) focus ring, be it on the element
-     * that gets the focus or on another one (e.g., the slider of a toggle switch, which input is invisible).
-     * Note: our focus ring is shown without any animation (PrimeVue would otherwise transition it in).
-     */
-
-    .p-button:focus-visible,
-    .p-slider-handle:focus-visible,
-    .p-splitter-gutter-handle:focus-visible,
-    .p-toggleswitch-input:focus-visible ~ .p-toggleswitch-slider {
-      outline: var(--opencor-focus-ring-width) solid var(--opencor-focus-ring-color, var(--p-primary-color));
-      outline-offset: var(--opencor-focus-ring-width);
-      transition: none;
-    }
-
-    /**
-     * Don't show our focus ring on the PrimeVue elements that get the focus but show it otherwise, i.e. the list of a
-     * menu (which highlights its focused item instead) and the label of a select (which is within a box that gets
-     * highlighted instead).
-     */
-
-    .p-menubar-root-list:focus-visible,
-    .p-contextmenu-root-list:focus-visible,
-    .p-select-label:focus-visible {
-      outline: none;
-    }
-
-    /**
-     * Show the scroll bar of a scroll panel when it has the keyboard focus (PrimeVue only shows it when its scroll
-     * panel is hovered), so that it can be seen (and its focus ring with it) while it is used to scroll using the
-     * keyboard.
-     * Note: PrimeVue doesn't draw a focus ring for our scroll bar, so we draw ours, but inside our scroll bar. Indeed,
-     *       our scroll bar is at the edge of its scroll panel (and at its top/bottom when scrolled to the start/end),
-     *       so a focus ring drawn outside it would get clipped by whatever contains our scroll panel (e.g., a splitter
-     *       panel or a dialog).
-     */
-
-    .p-scrollpanel-bar:focus-visible {
-      opacity: 1;
+    .p-contextmenu-root-list:focus-visible .p-contextmenu-item.p-focus > .p-contextmenu-item-content {
       outline: var(--opencor-focus-ring-width) solid var(--opencor-focus-ring-color, var(--p-primary-color));
       outline-offset: calc(-1 * var(--opencor-focus-ring-width));
     }
+  }
 
-    /**
-     * Note: like a primary button (which focus ring has our primary colour, i.e. its background colour), a danger
-     *       button (e.g., the Reset All button of our Reset All dialog) has a focus ring of its background colour. We
-     *       fall back to our error colour, just in case PrimeVue hasn't defined the background colour of a danger
-     *       button (it only defines the colours of a component once that component is used).
-     */
+  /**
+   * Note: the contents of our popovers (e.g., our issues view) have their own padding, so our popovers don't need
+   *       any.
+   */
 
-    .p-button-danger:focus-visible {
-      --opencor-focus-ring-color: var(--p-button-danger-background, var(--opencor-error-color));
-    }
-
-    a:focus-visible {
-      border-radius: 0.125rem;
-    }
-
-    /**
-     * Make the buttons in the footer of our dialogs small (like the rest of our dialogs' contents), but not so small
-     * that a short button (e.g., OK) becomes hard to click.
-     */
-
-    .p-dialog-footer .p-button:not(.p-button-icon-only) {
-      min-width: 4.5rem;
-      padding: var(--p-button-sm-padding-y) var(--p-button-sm-padding-x);
-      font-size: var(--p-button-sm-font-size);
-    }
-
-    /**
-     * Show and hide our masks without any animation (see also BaseDialog.vue).
-     */
-
-    .p-overlay-mask-enter-active,
-    .p-overlay-mask-leave-active {
-      animation: none;
-    }
-
-    /**
-     * Show and hide our anchored overlays (e.g., the options of a select, a popover, or a context menu) without any
-     * animation.
-     */
-
-    .p-anchored-overlay-enter-active,
-    .p-anchored-overlay-leave-active {
-      animation: none;
-      transition: none;
-    }
-
-    /**
-     * Make the options of our selects and our popovers look like the menus of our main menu.
-     */
-
-    .p-select-overlay {
-      --p-select-overlay-border-radius: 0.5rem;
-      --p-select-overlay-shadow: var(--opencor-overlay-shadow);
-      --p-select-list-padding: 0.25rem;
-      --p-select-list-gap: 0;
-      --p-select-option-padding: 0.375rem 0.5rem;
-      --p-select-list-header-padding: 0.25rem 0.25rem 0;
-
-      font-size: 0.875rem;
-
-      .p-select-filter {
-        padding: 0.25rem 2rem 0.25rem 0.5rem;
-        font-size: 0.875rem;
-      }
-
-      .p-select-list-container {
-        scrollbar-width: thin;
-        scrollbar-color: var(--opencor-scrollbar-color) transparent;
-      }
-    }
-
-    /**
-     * Our context menus (e.g., the one of our graph panels or of our file tabs), which look like the menus of our main
-     * menu (see MainMenu.vue).
-     * Note: our context menus use an item template (see ContextMenuWidget.vue), which shows an icon
-     *       (.context-menu-item-icon), a label, and, for an item that has a submenu, a chevron
-     *       (.context-menu-item-chevron), with, in a menu that has a checked item, room for a check mark to the left of
-     *       the icon (.context-menu-item-check).
-     */
-
-    .opencor-context-menu {
-      --p-contextmenu-list-padding: 0.25rem;
-      --p-contextmenu-list-gap: 0;
-      --p-contextmenu-item-padding: 0.375rem 0.5rem;
-      --p-contextmenu-border-radius: 0.5rem;
-      --p-contextmenu-shadow: var(--opencor-overlay-shadow);
-
-      min-width: 12rem;
-      font-size: 0.875rem;
-
-      .p-contextmenu-submenu {
-        min-width: 9rem;
-        margin-top: calc(-1 * var(--p-contextmenu-list-padding) - 1px);
-        margin-left: 0.25rem;
-      }
-
-      .p-contextmenu-separator {
-        margin: 0.125rem 0.5rem;
-      }
-
-      /**
-       * A header (e.g., the name of a trace), which is disabled since it can't be chosen, but mustn't look disabled.
-       * Note: a header may be long, in which case it wraps rather than widens our context menu.
-       */
-
-      .context-menu-header-item {
-        opacity: 1;
-      }
-
-      .context-menu-header {
-        width: 0;
-        min-width: 100%;
-        padding: var(--p-contextmenu-item-padding);
-        color: var(--p-text-muted-color);
-        font-weight: 600;
-        overflow-wrap: anywhere;
-
-        sub,
-        sup {
-          position: static;
-          font-size: 70%;
-        }
-
-        sub {
-          vertical-align: sub;
-        }
-
-        sup {
-          vertical-align: super;
-        }
-      }
-
-      .context-menu-item-icon {
-        width: 1rem;
-        color: var(--p-text-muted-color);
-        font-size: 0.875rem;
-        text-align: center;
-      }
-
-      .context-menu-item-label {
-        white-space: nowrap;
-      }
-
-      .context-menu-item-check {
-        width: 1rem;
-        color: var(--p-text-muted-color);
-        font-size: 0.75rem;
-        text-align: center;
-      }
-
-      .context-menu-item-chevron {
-        margin-left: auto;
-        padding-left: 1.5rem;
-        color: var(--p-text-muted-color);
-        font-size: 0.75rem;
-      }
-
-      .p-contextmenu-item-active > .p-contextmenu-item-content,
-      .p-contextmenu-item.p-focus > .p-contextmenu-item-content {
-        .context-menu-item-icon,
-        .context-menu-item-chevron,
-        .context-menu-item-check {
-          color: var(--p-text-color);
-        }
-      }
-
-      /**
-       * Show our focus ring around the item that has the keyboard focus, as for our main menu (see MainMenu.vue).
-       */
-
-      .p-contextmenu-root-list:focus-visible .p-contextmenu-item.p-focus > .p-contextmenu-item-content {
-        outline: var(--opencor-focus-ring-width) solid var(--opencor-focus-ring-color, var(--p-primary-color));
-        outline-offset: calc(-1 * var(--opencor-focus-ring-width));
-      }
-    }
-
-    /**
-     * Note: the contents of our popovers (e.g., our issues view) have their own padding, so our popovers don't need
-     *       any.
-     */
-
-    .p-popover {
-      --p-popover-border-radius: 0.5rem;
-      --p-popover-shadow: var(--opencor-overlay-shadow);
-      --p-popover-content-padding: 0;
-    }
+  .p-popover {
+    --p-popover-border-radius: 0.5rem;
+    --p-popover-shadow: var(--opencor-overlay-shadow);
+    --p-popover-content-padding: 0;
   }
 }
 
